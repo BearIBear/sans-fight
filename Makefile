@@ -1,0 +1,47 @@
+CC ?= cc
+WINCC ?= x86_64-w64-mingw32-gcc
+NASM ?= nasm
+FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
+CORE = src/battle.c src/render.c
+DEPS = src/battle.h assets/sprites.h assets/hud.h
+WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
+
+.PHONY: windows linux test test-asm video clean
+windows: build/SansBattle.exe
+
+build:
+	mkdir -p build
+
+build/fill.obj: src/fill.asm | build
+	$(NASM) -f win64 $< -o $@
+
+build/fill.o: src/fill.asm | build
+	$(NASM) -f elf64 $< -o $@
+
+build/SansBattle.exe: src/main.c $(CORE) $(DEPS) build/fill.obj vendor/raylib/libraylib.a | build
+	$(WINCC) $(FLAGS) -DUSE_ASM -Ivendor/raylib src/main.c $(CORE) build/fill.obj $(WINLIBS) -o $@
+
+linux: build/SansBattle
+
+build/SansBattle: src/main.c $(CORE) $(DEPS) | build
+	$(CC) $(FLAGS) src/main.c $(CORE) $$(pkg-config --cflags --libs raylib) -lm -o $@
+
+build/replay: tests/replay.c $(CORE) $(DEPS) | build
+	$(CC) $(FLAGS) $(CORE) $< -lm -o $@
+
+test: build/replay
+	$(CC) $(FLAGS) $(CORE) tests/test.c -lm -o build/tests
+	./build/tests
+	./build/replay
+
+test-asm: build/fill.o
+	$(CC) $(FLAGS) -DUSE_ASM $(CORE) tests/test.c $< -lm -o build/tests_asm
+	./build/tests_asm
+	$(CC) $(FLAGS) -DUSE_ASM $(CORE) tests/replay.c $< -lm -o build/replay_asm
+	./build/replay_asm
+
+video: build/replay
+	./build/replay --video | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -movflags +faststart build/SansBattle.mp4
+
+clean:
+	rm -rf build
