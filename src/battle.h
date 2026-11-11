@@ -1,0 +1,41 @@
+#ifndef BATTLE_H
+#define BATTLE_H
+#include <stdbool.h>
+#include <stdint.h>
+
+enum {
+    WIDTH = 640, HEIGHT = 480, HZ = 120,
+    LEFT = 136, RIGHT = 504, TOP = 254, FLOOR_Y = 385,
+    MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 4,
+    AIM_TICKS = 168, WAVE_TICKS = 840
+};
+
+typedef enum { MENU, SELECT_ACTION, AIM, RESULT, DODGE, DEAD, WON } Phase;
+typedef enum { FIGHT, ACT, ITEM, MERCY } Command;
+typedef struct {
+    int dx, dy;                  // зажатые направления, от -1 до 1
+    int move;                    // одно нажатие в меню
+    bool ok, back, jump, focus;
+} Input;
+typedef struct {
+    float x, y, w, h, vx, vy;
+    bool platform;
+} Object;
+typedef struct {
+    Object data[CAPACITY];
+    int count;
+} Pool;
+typedef struct {
+    Phase phase;
+    int tick, turn, wave, item, hp, karma, cooldown, drain;
+    unsigned clock, inventory;
+    Command choice;
+    float x, y, vy;
+    int grace, jump_buffer, aim_x;
+    bool grounded, blue, hit, miss;
+    Pool pool;
+} Battle;
+void battle_init(Battle *b);
+void battle_step(Battle *b, Input in);
+void render(const Battle *b, uint32_t *pixels);
+#endif
