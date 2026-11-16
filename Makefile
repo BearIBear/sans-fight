@@ -2,8 +2,8 @@ CC ?= cc
 WINCC ?= x86_64-w64-mingw32-gcc
 NASM ?= nasm
 FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
-CORE = src/audio.c src/battle.c src/render.c
-DEPS = assets/fonts.h src/audio.h assets/pcm.h src/battle.h assets/sprites.h assets/hud.h
+CORE = src/battle.c src/render.c src/audio.c
+DEPS = src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
 
 .PHONY: windows linux test test-asm video clean
@@ -33,6 +33,7 @@ test: build/replay
 	$(CC) $(FLAGS) $(CORE) tests/test.c -lm -o build/tests
 	./build/tests
 	./build/replay
+	./build/replay --demo
 
 test-asm: build/fill.o
 	$(CC) $(FLAGS) -DUSE_ASM $(CORE) tests/test.c $< -lm -o build/tests_asm
@@ -41,7 +42,8 @@ test-asm: build/fill.o
 	./build/replay_asm
 
 video: build/replay
-	./build/replay --video | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -movflags +faststart build/SansBattle.mp4
+	./build/replay --video build/audio.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -threads 5 build/frames.mp4
+	ffmpeg -loglevel error -y -i build/frames.mp4 -f s16le -ar 24000 -ac 1 -i build/audio.raw -c:v copy -c:a aac -b:a 128k -movflags +faststart build/SansBattle.mp4
 
 clean:
 	rm -rf build

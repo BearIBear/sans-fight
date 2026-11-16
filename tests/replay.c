@@ -1,4 +1,5 @@
 #include "battle.h"
+#include "audio.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -9,15 +10,18 @@ static int direction(float d) {
 }
 
 // Повтор подаёт только кнопки. Координаты и HP меняет сама игра.
-static Input play(const Battle *b) {
+static Input play(const Battle *b, bool demo) {
     int t=b->tick;
     Input in={0};
     switch (b->phase) {
     case MENU:
-        in.ok = t==100;
+        if (demo && b->turn==1 && (t==50 || t==74)) in.move=1;
+        if (demo && (b->turn==2 || b->turn==3) && t==60) in.move=-1;
+        in.ok = t==110;
         break;
     case SELECT_ACTION:
-        in.ok = t==70;
+        if (b->choice==ITEM && t==25) in.move=-1;
+        in.ok = t==78;
         break;
     case AIM:
         in.ok = t==83;
@@ -25,7 +29,7 @@ static Input play(const Battle *b) {
     case DODGE:
         switch (b->wave) {
         case 0:
-            in.jump = t%120==80 && t<720;
+            in.jump = t%120==80 && t<720 && (!demo || t>120);
             in.dy = t%120>=80 || t%120<33 ? -1 : 0;
             break;
         case 1: {
@@ -53,25 +57,51 @@ static Input play(const Battle *b) {
     return in;
 }
 
+static void mix(FILE *file, unsigned cues) {
+    static unsigned cursor[S_COUNT];
+    static bool active[S_COUNT];
+    int16_t block[SAMPLE_RATE/HZ];
+    for (int i=0;i<S_COUNT;++i) {
+        if (cues & (1u<<i)) { active[i]=true; cursor[i]=0; }
+    }
+    for (int k=0;k<SAMPLE_RATE/HZ;++k) {
+        float s=0;
+        for (int i=0;i<S_COUNT;++i) if (active[i]) {
+            s+=clips[i].samples[cursor[i]++]*clips[i].gain;
+            if (cursor[i]>=clips[i].length) active[i]=false;
+        }
+        block[k]=(int16_t)fmaxf(-32768,fminf(32767,s));
+    }
+    if (fwrite(block,1,sizeof block,file)!=sizeof block) exit(2);
+}
+
 int main(int argc, char **argv) {
     static uint32_t pixels[WIDTH*HEIGHT];
     Battle b;
     battle_init(&b);
     int peak=0,frames=0;
-    bool record=argc==2 && !strcmp(argv[1],"--video");
-    for (int i=0; i<60*HZ; ++i) {
+    bool record=argc==3 && !strcmp(argv[1],"--video");
+    bool demo=record || (argc==2 && !strcmp(argv[1],"--demo"));
+    FILE *audio=record?fopen(argv[2],"wb"):NULL;
+    if (record && !audio) return 2;
+    unsigned cues=0;
+    for (int i=0; i<85*HZ; ++i) {
         if (record && i%4==0) {
             render(&b,pixels);
             if (fwrite(pixels,1,sizeof pixels,stdout)!=sizeof pixels) return 2;
             ++frames;
         }
-        int hp=b.hp;
-        battle_step(&b,play(&b));
+        battle_step(&b,play(&b,demo));
+        if (record) mix(audio,b.cues);
         if (b.pool.count>peak) peak=b.pool.count;
-        if (b.hp!=hp && b.cooldown==24)
-            fprintf(stderr,"damage wave %d tick %d (%g,%g) hp=%d\n",b.wave,b.tick,b.x,b.y,b.hp);
+        cues|=b.cues;
+        if (b.cues & ((1u<<S_HURT)|(1u<<S_HEAL)|(1u<<S_CHARGE)|(1u<<S_HIT)))
+            fprintf(stderr,"%.2f s, wave %d, hp %d, kr %d, cues %x\n",i/(float)HZ,b.turn+1,b.hp,b.karma,b.cues);
         if (b.phase==WON && b.tick==180) {
-            fprintf(stderr,"won: %d HP, peak %d objects, %d ticks, %d frames\n",b.hp,peak,i+1,frames);
+            if (audio) fclose(audio);
+            fprintf(stderr,"won: %d HP, peak %d objects, %d ticks, %d frames, cues %x\n",b.hp,peak,i+1,frames,cues);
+            unsigned expected=((1u<<S_COUNT)-1) & ~((1u<<S_CRACK)|(1u<<S_BREAK));
+            if (demo && (cues!=expected || b.inventory!=7)) return 1;
             return b.hp==MAX_HP && b.turn==WAVE_COUNT ? 0 : 1;
         }
     }
