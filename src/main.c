@@ -1,5 +1,38 @@
 #include "raylib.h"
 #include "battle.h"
+#include "audio.h"
+
+static Sound effects[S_COUNT];
+static bool audio_ready;
+
+static void start_audio(void) {
+    InitAudioDevice();
+    audio_ready=IsAudioDeviceReady();
+    if (!audio_ready) return;
+    for (int i=0;i<S_COUNT;++i) {
+        Wave wave={clips[i].length,SAMPLE_RATE,16,1,(void *)clips[i].samples};
+        effects[i]=LoadSoundFromWave(wave);
+        if (IsSoundValid(effects[i])) SetSoundVolume(effects[i],clips[i].gain);
+    }
+}
+
+static void play(unsigned cues) {
+    if (!audio_ready) return;
+    for (int i=0;i<S_COUNT;++i)
+        if ((cues & (1u<<i)) && IsSoundValid(effects[i])) PlaySound(effects[i]);
+}
+
+static void silence(void) {
+    if (audio_ready) for (int i=0;i<S_COUNT;++i)
+        if (IsSoundValid(effects[i])) StopSound(effects[i]);
+}
+
+static void close_audio(void) {
+    if (!audio_ready) return;
+    for (int i=0;i<S_COUNT;++i)
+        if (IsSoundValid(effects[i])) UnloadSound(effects[i]);
+    CloseAudioDevice();
+}
 
 static uint32_t pixels[WIDTH*HEIGHT];
 
@@ -33,6 +66,7 @@ int main(void) {
     Texture2D texture=LoadTextureFromImage(image);
     SetTextureFilter(texture,TEXTURE_FILTER_POINT);
     SetTargetFPS(60);
+    start_audio();
     Battle game;
     battle_init(&game);
     double elapsed=0;
@@ -40,8 +74,8 @@ int main(void) {
     bool paused=false;
     while (!WindowShouldClose()) {
         if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
-        if (IsKeyPressed(KEY_R)) { battle_init(&game); paused=false; }
-        if (IsKeyPressed(KEY_P)) paused=!paused;
+        if (IsKeyPressed(KEY_R)) { silence(); battle_init(&game); paused=false; }
+        if (IsKeyPressed(KEY_P)) { paused=!paused; if (paused) silence(); }
         if (paused || !IsWindowFocused()) { elapsed=0; pending=(Input){0}; }
         else {
             Input now=read_input();
@@ -55,6 +89,7 @@ int main(void) {
             elapsed += dt>0.1 ? 0.1 : dt;
             while (elapsed>=1.0/HZ) {
                 battle_step(&game,pending);
+                play(game.cues);
                 pending.move=0;
                 pending.ok=pending.jump=pending.back=false;
                 elapsed-=1.0/HZ;
@@ -75,6 +110,7 @@ int main(void) {
         }
         EndDrawing();
     }
+    close_audio();
     UnloadTexture(texture);
     CloseWindow();
     return 0;

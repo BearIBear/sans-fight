@@ -1,4 +1,5 @@
 #include "battle.h"
+#include "audio.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -161,6 +162,7 @@ static void confirm(Battle *b) {
         const int heal[] = {23, 36, 52};
         if (!b->inventory) { enter(b, MENU); return; }
         b->hp = (int)clamp(b->hp + heal[b->item], 0, MAX_HP);
+        b->cues |= 1u << S_HEAL;
         b->karma = 0;
         b->inventory &= ~(1u << b->item);
         break;
@@ -174,6 +176,7 @@ static void confirm(Battle *b) {
 }
 
 void battle_step(Battle *b, Input in) {
+    b->cues = 0;
     ++b->clock;
     ++b->tick;
     if (b->karma && ++b->drain >= 42) {
@@ -183,8 +186,10 @@ void battle_step(Battle *b, Input in) {
     }
     switch (b->phase) {
     case MENU:
+        if (in.move) b->cues |= 1u << S_MOVE;
         b->choice = (Command)(((int)b->choice + in.move + 4)%4);
         if (in.ok) {
+            b->cues |= 1u << S_OK;
             b->item = 2;
             select_item(b, 1);
             enter(b, SELECT_ACTION);
@@ -199,6 +204,7 @@ void battle_step(Battle *b, Input in) {
         b->aim_x = 43 + b->tick * 554 / AIM_TICKS;
         if (in.ok || b->tick >= AIM_TICKS) {
             b->hit = abs(b->aim_x-320) <= 29;
+            b->cues |= 1u << S_SWING;
             b->miss = true;
             if (b->hit && b->turn >= WAVE_COUNT) enter(b, WON);
             else enter(b, RESULT);

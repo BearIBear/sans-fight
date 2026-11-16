@@ -2,8 +2,8 @@ CC ?= cc
 WINCC ?= x86_64-w64-mingw32-gcc
 NASM ?= nasm
 FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
-CORE = src/battle.c src/render.c
-DEPS = src/battle.h assets/sprites.h assets/hud.h
+CORE = src/audio.c src/battle.c src/render.c
+DEPS = src/audio.h assets/pcm.h src/battle.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
 
 .PHONY: windows linux test test-asm video clean

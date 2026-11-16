@@ -28,7 +28,7 @@ typedef struct {
 typedef struct {
     Phase phase;
     int tick, turn, wave, item, hp, karma, cooldown, drain;
-    unsigned clock, inventory;
+    unsigned clock, inventory, cues;
     Command choice;
     float x, y, vy;
     int grace, jump_buffer, aim_x;
