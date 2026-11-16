@@ -39,6 +39,9 @@ static Input play(const Battle *b) {
             in.jump=t%155==80 && t<780;
             in.dx=b->grounded ? 0 : direction(299-b->x);
             break;
+        case 4:
+            if (t%SHOT_TICKS>47) in.dy=direction((t/SHOT_TICKS==1 ? 277 : 361)-b->y);
+            break;
         case 3:
             in.dy=direction((t<245 ? 284 : t<470 ? 350 : 307)-b->y);
             in.dx=direction((t<116 ? 320 : t<240 ? 380 : t<500 ? 262 : 330)-b->x);
@@ -69,7 +72,7 @@ int main(int argc, char **argv) {
             fprintf(stderr,"damage wave %d tick %d (%g,%g) hp=%d\n",b.wave,b.tick,b.x,b.y,b.hp);
         if (b.phase==WON && b.tick==180) {
             fprintf(stderr,"won: %d HP, peak %d objects, %d ticks, %d frames\n",b.hp,peak,i+1,frames);
-            return b.hp==MAX_HP && b.turn==4 ? 0 : 1;
+            return b.hp==MAX_HP && b.turn==WAVE_COUNT ? 0 : 1;
         }
     }
     return 1;

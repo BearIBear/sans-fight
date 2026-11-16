@@ -1,4 +1,5 @@
 #include "battle.h"
+#include "audio.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,14 +26,14 @@ static void test_menu(void) {
     assert(b.phase==AIM);
     advance(&b,AIM_TICKS);
     assert(b.phase==RESULT && b.miss);
-    advance(&b,110);
+    advance(&b,SWING_TICKS);
     assert(b.phase==DODGE && b.blue);
     advance(&b,WAVE_TICKS);
     assert(b.hp<MAX_HP && b.hp>0 && b.turn==1 && b.phase==MENU);
     b.choice=ACT;
     battle_step(&b,ok);
     battle_step(&b,ok);
-    advance(&b,110);
+    advance(&b,SWING_TICKS);
     assert(!b.blue && b.phase==DODGE);
 }
 
@@ -45,17 +46,22 @@ static void test_items(void) {
     battle_step(&b,ok);
     battle_step(&b,next);
     battle_step(&b,ok);
-    assert(b.hp==47 && !b.karma && b.inventory==5);
+    assert(b.hp==47 && !b.karma && b.inventory==13);
     b.phase=MENU;
     battle_step(&b,ok);
     battle_step(&b,next);
     assert(b.item==2);
     battle_step(&b,ok);
-    assert(b.hp==MAX_HP && b.inventory==1);
+    assert(b.hp==MAX_HP && b.inventory==9);
     b.phase=MENU;
     battle_step(&b,ok);
     battle_step(&b,ok);
-    assert(!b.inventory);
+    assert(b.inventory==8);
+    b.hp=3; b.karma=2; b.phase=MENU;
+    battle_step(&b,ok);
+    assert(b.item==3);
+    battle_step(&b,ok);
+    assert(!b.inventory && b.hp==92 && b.karma==0 && (b.cues & (1u<<S_HEAL)));
     b.phase=MENU;
     battle_step(&b,ok);
     battle_step(&b,ok);
@@ -67,11 +73,11 @@ static void test_endings(void) {
     battle_init(&b);
     b.phase=RESULT;
     b.hp=1;
-    advance(&b,110+WAVE_TICKS);
+    advance(&b,SWING_TICKS+WAVE_TICKS);
     assert(b.phase==DEAD && b.hp==0);
     battle_step(&b,ok);
     assert(b.phase==MENU && b.hp==MAX_HP);
-    b.turn=4;
+    b.turn=WAVE_COUNT;
     b.choice=MERCY;
     battle_step(&b,ok);
     battle_step(&b,ok);
@@ -92,18 +98,62 @@ static void test_collision(void) {
     b.pool.count=1;
     b.pool.data[0]=(Object){295,338,10,40,0,0,false};
     advance(&b,1);
-    assert(b.hp==89 && b.karma==2);
-    advance(&b,24);
-    assert(b.hp==89);
-    advance(&b,1);
-    assert(b.hp==86 && b.karma==4);
+    assert(b.hp==91 && b.karma==4 && (b.cues & (1u<<S_HURT)));
     b.pool.count=0;
-    advance(&b,16);
-    assert(b.hp==86);
+    advance(&b,KR_INTERVAL-1);
+    assert(b.hp==91);
     advance(&b,1);
-    assert(b.hp==85 && b.karma==3);
+    assert(b.hp==90 && b.karma==3 && (b.cues & (1u<<S_HURT)));
+    advance(&b,KR_INTERVAL*3);
+    assert(b.hp==87 && !b.karma);
 }
 
+static void test_beam(void) {
+    Battle b;
+    battle_init(&b);
+    b.phase=RESULT;
+    b.turn=4;
+    b.choice=ACT;
+    b.tick=131;
+    battle_step(&b,(Input){0});
+    assert(b.wave==4 && b.cues==(1u<<S_CHARGE) && !b.blue);
+    advance(&b,CHARGE_TICKS-1);
+    assert(b.hp==MAX_HP);
+    battle_step(&b,(Input){0});
+    assert(b.hp==MAX_HP-1);
+    assert((b.cues & (1u<<S_BEAM)) && (b.cues & (1u<<S_ROAR)));
+    b.y=TOP+10;
+    advance(&b,KR_INTERVAL*4);
+    assert(b.hp==MAX_HP-5 && b.karma==0);
+}
+
+static int head_center(const Battle *b) {
+    render(b,pixels);
+    for (int y=85;y<100;++y) for (int x=100;x<400;++x)
+        if (pixels[y*WIDTH+x]==0xffffffffu) return x+12;
+    return -1;
+}
+
+static void test_swing(void) {
+    Battle b;
+    battle_init(&b);
+    b.phase=AIM;
+    b.tick=83;
+    battle_step(&b,ok);
+    assert(b.miss && b.cues==(1u<<S_SWING));
+    assert(head_center(&b)==320);
+    advance(&b,25);
+    assert(head_center(&b)<225);
+    advance(&b,50);
+    head_center(&b);
+    uint32_t bright=pixels[55*WIDTH+262];
+    advance(&b,28);
+    head_center(&b);
+    uint32_t dim=pixels[55*WIDTH+262];
+    assert(bright>dim && dim>0xff000000u);
+    advance(&b,45);
+    assert(head_center(&b)>310 && pixels[55*WIDTH+262]==0xff000000u);
+}
 static void stress(void) {
     Battle b;
     battle_init(&b);
@@ -140,6 +190,8 @@ int main(void) {
     test_items();
     test_endings();
     test_collision();
+    test_beam();
+    test_swing();
     stress();
     puts("Tests passed");
     return 0;

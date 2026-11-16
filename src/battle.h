@@ -6,8 +6,9 @@
 enum {
     WIDTH = 640, HEIGHT = 480, HZ = 120,
     LEFT = 136, RIGHT = 504, TOP = 254, FLOOR_Y = 385,
-    MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 4,
-    AIM_TICKS = 168, WAVE_TICKS = 840
+    MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 5,
+    AIM_TICKS = 168, WAVE_TICKS = 840, SWING_TICKS = 156, SHOT_TICKS = 280,
+    CHARGE_TICKS = 120, FIRE_TICKS = 72, KR_INTERVAL = 12
 };
 
 typedef enum { MENU, SELECT_ACTION, AIM, RESULT, DODGE, DEAD, WON } Phase;
@@ -29,6 +30,7 @@ typedef struct {
     Phase phase;
     int tick, turn, wave, item, hp, karma, cooldown, drain;
     unsigned clock, inventory, cues;
+    int beam_y, hurt_delay;
     Command choice;
     float x, y, vy;
     int grace, jump_buffer, aim_x;

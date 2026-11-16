@@ -9,7 +9,7 @@ static void enter(Battle *b, Phase phase) {
 }
 
 void battle_init(Battle *b) {
-    *b = (Battle){ .hp = MAX_HP, .inventory = 7, .blue = true };
+    *b = (Battle){ .hp = MAX_HP, .inventory = 15, .blue = true };
 }
 
 static float clamp(float x, float lo, float hi) {
@@ -32,6 +32,14 @@ static void pair(Battle *b, int center, int gap, int speed) {
 static void schedule(Battle *b) {
     int t = b->tick;
     switch (b->wave) {
+    case 4:
+        if (t>=WAVE_TICKS) break;
+        if (t%SHOT_TICKS==0) {
+            b->beam_y=(int)clamp(roundf(b->y),TOP+14,FLOOR_Y-29);
+            b->cues |= 1u<<S_CHARGE;
+        }
+        if (t%SHOT_TICKS==CHARGE_TICKS) b->cues |= (1u<<S_BEAM) | (1u<<S_ROAR);
+        break;
     case 0:
         if (t <= 600 && t % 120 == 0) {
             int n = t / 120;
@@ -71,7 +79,7 @@ static void schedule(Battle *b) {
 static void begin_wave(Battle *b) {
     enter(b, DODGE);
     b->wave = b->turn % WAVE_COUNT;
-    b->blue = (b->wave%2 == 0);
+    b->blue = (b->wave==0 || b->wave==2);
     b->x = 320;
     b->y = 319;
     b->vy = 0;
@@ -128,18 +136,39 @@ static void move_soul(Battle *b, Input in) {
     b->x = clamp(x, LEFT+8, RIGHT-8);
 }
 
+static void hurt(Battle *b) {
+    if (!b->hurt_delay) {
+        b->cues |= 1u<<S_HURT;
+        b->hurt_delay = 10;
+    }
+}
+
+static void contact(Battle *b) {
+    --b->hp;
+    b->karma = (int)clamp(b->karma+4,0,b->hp>0 ? fminf(32,b->hp-1) : 0);
+    b->cooldown=10;
+    hurt(b);
+    if (!b->hp) {
+        b->cues |= 1u<<S_CRACK;
+        enter(b,DEAD);
+    }
+}
+
 static void damage(Battle *b) {
     if (b->cooldown) { --b->cooldown; return; }
+    int t=b->tick%SHOT_TICKS;
+    if (b->wave==4 && t>=CHARGE_TICKS && t<CHARGE_TICKS+FIRE_TICKS &&
+        fabsf(b->y-b->beam_y)<18) {
+        contact(b);
+        return;
+    }
     for (int i=0; i<b->pool.count; ++i) {
         Object o = b->pool.data[i];
         if (o.platform) continue;
         float dx = b->x - clamp(b->x, o.x+1, o.x+o.w-1);
         float dy = b->y - clamp(b->y, o.y+1, o.y+o.h-1);
         if (dx*dx + dy*dy < 25) {
-            b->hp = b->hp > 3 ? b->hp-3 : 0;
-            b->karma = (int)clamp(b->karma+2, 0, b->hp > 0 ? b->hp-1 : 0);
-            b->cooldown = 24;
-            if (!b->hp) enter(b, DEAD);
+            contact(b);
             return;
         }
     }
@@ -147,7 +176,7 @@ static void damage(Battle *b) {
 
 static void select_item(Battle *b, int dir) {
     if (!b->inventory) return;
-    do b->item = (b->item + dir + 3)%3;
+    do b->item = (b->item + dir + 4)%4;
     while (!(b->inventory & (1u << b->item)));
 }
 
@@ -159,12 +188,12 @@ static void confirm(Battle *b) {
         enter(b, AIM);
         return;
     case ITEM: {
-        const int heal[] = {23, 36, 52};
+        const int heal[] = {23, 36, 52, MAX_HP};
         if (!b->inventory) { enter(b, MENU); return; }
         b->hp = (int)clamp(b->hp + heal[b->item], 0, MAX_HP);
-        b->cues |= 1u << S_HEAL;
-        b->karma = 0;
+        b->karma = b->drain = 0;
         b->inventory &= ~(1u << b->item);
+        b->cues |= 1u<<S_HEAL;
         break;
     }
     case MERCY:
@@ -176,42 +205,58 @@ static void confirm(Battle *b) {
 }
 
 void battle_step(Battle *b, Input in) {
-    b->cues = 0;
     ++b->clock;
     ++b->tick;
-    if (b->karma && ++b->drain >= 42) {
+    b->cues=0;
+    if (b->hurt_delay) --b->hurt_delay;
+    if (b->karma && ++b->drain >= KR_INTERVAL) {
         --b->karma;
         --b->hp;
         b->drain = 0;
+        hurt(b);
     }
     switch (b->phase) {
     case MENU:
-        if (in.move) b->cues |= 1u << S_MOVE;
+        if (in.move) b->cues |= 1u<<S_MOVE;
+        else if (b->tick<=42 && b->tick%6==1) b->cues |= 1u<<S_TEXT;
         b->choice = (Command)(((int)b->choice + in.move + 4)%4);
         if (in.ok) {
-            b->cues |= 1u << S_OK;
-            b->item = 2;
+            b->cues |= 1u<<S_OK;
+            b->item = 3;
             select_item(b, 1);
             enter(b, SELECT_ACTION);
         }
         break;
     case SELECT_ACTION:
-        if (in.back) enter(b, MENU);
-        else if (in.ok) confirm(b);
-        else if (b->choice == ITEM && in.move) select_item(b, in.move);
+        if (in.back) { b->cues |= 1u<<S_MOVE; enter(b, MENU); }
+        else if (in.ok) { b->cues |= 1u<<S_OK; confirm(b); }
+        else if (b->choice == ITEM && in.move) {
+            int before=b->item;
+            select_item(b, in.move);
+            if (before!=b->item) b->cues |= 1u<<S_MOVE;
+        }
         break;
     case AIM:
         b->aim_x = 43 + b->tick * 554 / AIM_TICKS;
         if (in.ok || b->tick >= AIM_TICKS) {
-            b->hit = abs(b->aim_x-320) <= 29;
-            b->cues |= 1u << S_SWING;
-            b->miss = true;
-            if (b->hit && b->turn >= WAVE_COUNT) enter(b, WON);
-            else enter(b, RESULT);
+            b->hit = abs(b->aim_x-320) <= 29 && b->turn>=WAVE_COUNT;
+            b->miss = !b->hit;
+            b->cues |= 1u<<S_SWING;
+            enter(b, RESULT);
         }
         break;
     case RESULT:
-        if (b->tick >= 110 || (b->tick >= 20 && in.ok)) begin_wave(b);
+        if (b->choice==FIGHT) {
+            if (b->hit && b->tick==21) b->cues |= 1u<<S_HIT;
+            if (b->tick>=SWING_TICKS) {
+                if (b->hit) enter(b,WON);
+                else begin_wave(b);
+            }
+        } else {
+            if ((b->choice==ACT || b->choice==MERCY) && b->tick<=49 && b->tick%8==1)
+                b->cues |= 1u<<S_SANS;
+            if (b->tick>=132 || (b->tick>=60 && in.ok)) begin_wave(b);
+        }
         break;
     case DODGE:
         schedule(b);
@@ -224,8 +269,12 @@ void battle_step(Battle *b, Input in) {
             enter(b, MENU);
         }
         break;
-    case DEAD: case WON:
-        if (in.ok && b->tick > 30) battle_init(b);
+    case DEAD:
+        if (b->tick==45) b->cues |= 1u<<S_BREAK;
+        if (in.ok && b->tick>60) battle_init(b);
+        break;
+    case WON:
+        if (in.ok && b->tick>30) battle_init(b);
         break;
     }
 }

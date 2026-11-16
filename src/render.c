@@ -1,6 +1,9 @@
 #include "battle.h"
 #include "../assets/sprites.h"
 #include "../assets/hud.h"
+#include "../assets/fonts.h"
+#include <wchar.h>
+#include <stdio.h>
 #include <math.h>
 #include <stddef.h>
 
@@ -50,125 +53,185 @@ static void mask(const char *const *rows, int n, int x, int y, int scale, uint32
 
 static void soul(int x, int y, bool blue) {
     static const char *const heart[] = {
-        ".##..##.", "########", "########", "########",
-        ".######.", "..####..", "...##..."
+        "..##........##..", ".#####....#####.",
+        "#######..#######", "#######..#######",
+        "################", "################",
+        "################", "################",
+        "################", "################",
+        "..############..", "..############..",
+        "....########....", "....########....",
+        "......####......", "......####......"
     };
-    mask(heart,7,x-8,y-7,2,blue ? BLUE : RED);
+    sprite(heart,x-8,y-8,blue ? RGB(0,51,255) : RED);
 }
 
-static void sans(unsigned tick) {
-    float a = tick*(6.2831853f/(HZ*2.15f));
-    int dx = 2*(int)roundf(1.7f*sinf(a));
-    int dy = 2*(int)roundf(cosf(a*2));
-    mask(body+26,21,266,189,2,WHITE);
-    mask(body,25,266+dx,137+dy,2,WHITE);
-    mask(face,28,290+dx,89+dy,2,WHITE);
+static float ease(float t) {
+    if (t<=0) return 0;
+    if (t>=1) return 1;
+    return t*t*(3-2*t);
 }
 
-// Т Е К С _ и цифры
-static const unsigned char glyphs[][7] = {
-    {31,4,4,4,4,4,4}, {31,16,16,30,16,16,31},
-    {17,18,20,24,20,18,17}, {14,17,16,16,16,17,14}, {0,0,0,0,0,0,31},
-    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31},
-    {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
-    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
-    {14,17,17,15,1,1,14}, {4,21,14,31,14,21,4}, {0,1,2,4,8,16,0},
-    {0,4,4,31,4,4,0}
-};
-
-static void glyph(int id, int x, int y, int size, int weight, uint32_t color) {
-    for (int i=0;i<7;++i) for (int j=0;j<5;++j)
-        if (glyphs[id][i] & (16>>j)) rect(x+j*size,y+i*size,size+weight,size,color);
+static int dodge_offset(const Battle *b) {
+    if (b->phase!=RESULT || b->choice!=FIGHT || !b->miss) return 0;
+    float t=b->tick;
+    return -(int)roundf(104*(ease(t/22)-ease((t-89)/55)));
 }
 
-static void number(int n, int x, int y, int size, int bold, uint32_t c) {
-    glyph(5+n/10,x,y,size,bold,c);
-    glyph(5+n%10,x+6*size+bold,y,size,bold,c);
+static void sans(const Battle *b) {
+    float a=(b->clock%276)*(6.2831853f/276);
+    int dx=(int)roundf(6*sinf(a));
+    int dy=(int)roundf(3*sinf(2*a));
+    int x=dodge_offset(b);
+    mask(body+26,21,266+x,191,2,WHITE);
+    mask(body,25,266+x+dx,139+dy,2,WHITE);
+    mask(face,28,290+x+dx,91+dy,2,WHITE);
 }
 
-static void label(int id, int x, int y, uint32_t color) {
-    const int prefix[] = {0,1,2,3,0,4};
-    for (int i=0;i<6;++i) glyph(prefix[i],x+18*i,y,3,0,color);
-    if (id>=10) number(id,x+108,y,3,0,color);
-    else glyph(5+id,x+108,y,3,0,color);
+static void strip(const char *const *sheet, int rows, int offset, int width,
+                  int x, int y, int scale, uint32_t color) {
+    for (int i=0;i<rows;++i) for (int j=0;j<width;++j)
+        if (sheet[i][offset+j]=='#') rect(x+j*scale,y+i*scale,scale,scale,color);
+}
+
+// У совпадающих русских и латинских букв одна маска.
+static void letter(wchar_t ch, int x, int y, uint32_t color) {
+    static const wchar_t alphabet[]=L"ТЕКСТ_0123456789*+АОРН";
+    const wchar_t *pos=wcschr(alphabet,ch);
+    if (pos) {
+        int index=(int)(pos-alphabet);
+        int offset=7*index-(index>=6 && index<=16 ? 2 : 0);
+        int width=ch==L'_'?5:ch==L'*'?9:7;
+        strip(dialog_font,16,offset,width,x,y,2,color);
+        return;
+    }
+    const unsigned char extra[][9]={
+        {63,51,51,51,51,51,51,51,51},
+        {51,51,55,55,63,59,59,51,51},
+        {63,48,48,48,48,48,48,48,48}
+    };
+    int id=ch==L'П'?0:ch==L'И'?1:ch==L'Г'?2:-1;
+    if (id<0) return;
+    for (int i=0;i<9;++i) for (int j=0;j<6;++j)
+        if (extra[id][i] & (32>>j)) rect(x+2*j,y+8+2*i,2,2,color);
+}
+
+static void line(const wchar_t *s, int x, int y, uint32_t color) {
+    while (*s) { letter(*s++,x,y,color); x+=16; }
+}
+
+static void label(int id, int x, int y, uint32_t color, int count) {
+    wchar_t s[16];
+    swprintf(s,16,L"ТЕКСТ_%d",id);
+    for (int i=0;i<count && s[i];++i) letter(s[i],x+16*i,y,color);
+}
+
+static void speech(int n, int tick) {
+    rect(402,99,196,68,WHITE);
+    rect(396,105,208,56,WHITE);
+    for (int i=0;i<16;++i) rect(380+i,136-i,i+1,2,WHITE);
+    const int offsets[]={0,9,17,25,33,42,51+n*8};
+    int x=426;
+    for (int i=0;i<7 && 8*i<=tick;++i) {
+        int w=i==6?8:i==5?9:offsets[i+1]-offsets[i];
+        strip(comic_font,19,offsets[i],w,x,112,2,BLACK);
+        x+=w*2+5;
+    }
 }
 
 static void hp_number(int n, int x, uint32_t color) {
-    static const unsigned char digits[][5] = {
-        {15,9,9,9,15}, {6,14,6,6,15}, {15,3,15,12,15}, {15,3,7,3,15}, {9,9,15,3,3},
-        {15,12,15,3,15}, {15,12,15,9,15}, {15,3,6,6,6}, {15,9,15,9,15}, {15,9,15,3,3}
-    };
-    for (int d=0; d<2; ++d) {
-        int digit=d?n%10:n/10;
-        for (int i=0;i<5;++i) for (int j=0;j<4;++j)
-            if (digits[digit][i] & (8>>j)) rect(x+d*15+j*3,403+i*3,3,3,color);
-    }
+    strip(small_font,7,n/10*5,5,x,404,3,color);
+    strip(small_font,7,n%10*5,5,x+15,404,3,color);
 }
 
 static void hud(const Battle *b) {
-    sprite(status,28,401,WHITE);
-    sprite(hp,222,402,WHITE);
-    sprite(kr,374,402,WHITE);
-    rect(255,400,111,21,RGB(194,0,0));
-    rect(255,400,b->hp*111/MAX_HP,21,PINK);
-    rect(255,400,(b->hp-b->karma)*111/MAX_HP,21,GOLD);
-    hp_number(b->hp,416,b->karma?PINK:WHITE);
-    glyph(16,454,404,2,1,WHITE);
-    hp_number(MAX_HP,479,WHITE);
-    const int xs[] = {30,184,345,501};
+    sprite(nameplate,29,404,WHITE);
+    sprite(hp,223,406,WHITE);
+    sprite(kr,374,406,WHITE);
+    rect(254,401,111,21,RGB(185,0,0));
+    rect(254,401,b->hp*111/MAX_HP,21,PINK);
+    rect(254,401,(b->hp-b->karma)*111/MAX_HP,21,GOLD);
+    uint32_t c=b->karma ? RGB(235,0,255) : WHITE;
+    hp_number(b->hp,414,c);
+    strip(small_font,7,50,5,454,404,3,c);
+    hp_number(MAX_HP,477,c);
+    const int xs[]={31,184,344,499};
     for (int i=0;i<4;++i) {
-        bool selected = b->phase == MENU && (int)b->choice==i;
-        uint32_t c = selected ? RGB(255,255,0) : ORANGE;
-        outline(xs[i],432,111,42,2,c);
-        switch (i) {
-        case FIGHT: sprite(fight,60,440,c); if (!selected) sprite(sword,40,439,c); break;
-        case ACT: sprite(act,217,440,c); if (!selected) sprite(talk,195,439,c); break;
-        case ITEM: sprite(item,374,440,c); if (!selected) sprite(bag,352,439,c); break;
-        case MERCY: sprite(mercy,529,440,c); if (!selected) sprite(crossed,509,439,c); break;
-        }
-        if (selected) soul(xs[i]+16,454,b->blue);
+        int x=xs[i];
+        bool selected=b->phase==MENU && (int)b->choice==i;
+        c=selected?RGB(255,255,0):ORANGE;
+        outline(x,433,110,42,2,c);
+        int start=selected ? 29 : 4;
+        for (int k=6;k<=34;++k)
+            for (int j=start;j<108;++j)
+                if (buttons[k+1][x-30+j]=='#') frame[(433+k)*WIDTH+x+j]=c;
+        if (selected) soul(x+16,455,b->blue);
     }
 }
 
-
 static void meter(int cursor) {
-    uint32_t lime = RGB(186,221,0), green = RGB(0,154,65);
-    const int heights[] = {55,52,48,45,43,43,42,41,41,41,39,37,35,34,32,31,29,27,25,24,21,18,14,9};
+    const uint32_t lime=RGB(188,220,10), green=RGB(40,163,75);
+    const uint32_t scarlet=RGB(229,24,30), yellow=RGB(255,234,0);
+    // Расстояние от центра шкалы до каждой ступеньки
+    static const int edge[][2]={
+        {0,55},{8,52},{20,49},{35,46},{57,44},{93,42},{104,40},
+        {122,38},{138,36},{151,34},{168,32},{179,30},{194,28},
+        {205,25},{216,22},{223,19},{234,16},{245,12},{251,8},{273,0}
+    };
     for (int s=-1;s<=1;s+=2) {
-        for (int j=0;j<COUNT(heights);++j) {
-            int h = heights[j];
-            int x = s>0 ? 320+11*j : 309-11*j;
-            int thickness = 2+(j ? heights[j-1]-h : 0);
-            rect(x,319-h-thickness+2,11,thickness,lime);
-            rect(x,317+h,11,thickness,lime);
+        for (int i=0;i<COUNT(edge)-1;++i) {
+            int a=edge[i][0], d=edge[i+1][0], h=edge[i][1];
+            int x=s<0?320-d:320+a;
+            if (i<3 || i>=17) rect(x,321-h,d-a,2*h,lime);
+            else {
+                rect(x,321-h,d-a,2,lime);
+                rect(x,319+h,d-a,2,lime);
+                int inner=edge[i+1][1];
+                int right=s<0?x:x+d-a-2;
+                rect(right,321-h,2,h-inner+2,lime);
+                rect(right,319+inner,2,h-inner+2,lime);
+            }
         }
-        rect(320+s*266-9,311,18,16,lime);
-        rect(320+s*256-5,305,10,28,lime);
-        rect(320+s*211-5,295,10,48,RED);
-        rect(320+s*99-5,278,10,82,GOLD);
-        rect(320+s*22-6,275,12,88,lime);
-        rect(320+s*14-6,278,12,82,green);
-        for (int i=0;i<4;++i) {
-            rect(320+s*14-6,282+i*5,12,2,lime);
-            rect(320+s*14-6,339+i*5,12,2,lime);
-        }
+        rect(320+s*211-5,297,11,48,scarlet);
+        rect(320+s*99-5,280,11,82,yellow);
+        rect(320+s*14-6,280,12,82,green);
+        for (int i=-1;i<=1;i+=2)
+            for (int j=0;j<4;++j) rect(320+s*14-6,320+i*(8+j*10),12,2,lime);
         for (int i=-2;i<=2;++i) for (int j=0;j<2;++j)
-            rect(320+s*(45+28*j)-5,318+i*12,10,2,GOLD);
+            rect(320+s*(43+28*j)-5,318+i*12,10,2,yellow);
         for (int i=-1;i<=1;++i) for (int j=0;j<3;++j)
-            rect(320+s*(125+28*j)-5,318+i*20,10,2,RED);
+            rect(320+s*(125+28*j)-5,318+i*20,10,2,scarlet);
     }
-    rect(311,263,18,112,lime);
-    rect(312,278,16,82,BLACK);
+    rect(312,280,16,82,BLACK);
     for (int i=0;i<2;++i) {
-        int y = i ? 375 : 262;
-        rect(245,y,150,2,lime);
+        int y=i ? 376 : 264;
+        rect(238,y,164,2,lime);
         rect(216,y,11,2,lime);
         rect(413,y,11,2,lime);
     }
-    rect(cursor-8,254,16,131,BLACK);
-    outline(cursor-6,255,12,129,3,WHITE);
+    rect(cursor-6,256,12,130,BLACK);
+    rect(cursor-3,259,6,124,WHITE);
 }
 
+static void blaster(const Battle *b, bool left) {
+    static const char *const *const frames[]={skull0,skull1,skull2,skull3,skull4,skull5};
+    int t=b->tick%SHOT_TICKS;
+    int delay=t-CHARGE_TICKS;
+    if (delay>=FIRE_TICKS+30) return;
+    int slide=(int)roundf(125*(1-ease(t/36.f)+ease((delay-FIRE_TICKS)/30.f)));
+    int cx=left?67-slide:573+slide;
+    int y=b->beam_y;
+    int index=delay>=0 ? 5 : t<64 ? 0 : (t-64)/12;
+    if (delay>=FIRE_TICKS) index=5-(delay-FIRE_TICKS)/6;
+    if (delay>=0 && delay<FIRE_TICKS) {
+        int start=left?cx+36:LEFT, end=left?RIGHT:cx-36;
+        rect(start,y-13,end-start,26,WHITE);
+        rect(start,y-16,end-start,2,WHITE);
+        rect(start,y+15,end-start,2,WHITE);
+    }
+    for (int i=0;i<57;++i) for (int j=0;j<43;++j)
+        if (frames[index][i][j]=='#')
+            rect(cx+(left?i-28:28-i)*2,y+(j-21)*2,2,2,WHITE);
+}
 static void arena(const Battle *b) {
     for (int i=0;i<b->pool.count;++i) {
         Object o=b->pool.data[i];
@@ -191,47 +254,79 @@ static void arena(const Battle *b) {
             }
         }
     }
+    if (b->wave==4) {
+        int shot=b->tick/SHOT_TICKS;
+        if (shot!=1) blaster(b,true);
+        if (shot!=0) blaster(b,false);
+    }
     outline(LEFT-5,TOP-5,RIGHT-LEFT+10,FLOOR_Y-TOP+10,5,WHITE);
     soul((int)roundf(b->x),(int)roundf(b->y),b->blue);
+}
+
+static void strike(const Battle *b) {
+    int t=b->tick;
+    meter(b->aim_x);
+    if (t>=8 && t<46) {
+        int bottom=(int)(72*ease((t-8)/17.f));
+        int top=(int)(72*ease((t-23)/23.f));
+        for (int j=top;j<bottom;++j) {
+            int w=1+(int)(5*sinf(j*3.141593f/72.f));
+            int x=337-j/2, y=77+2*j;
+            rect(x-w,y,2*w,2,RED);
+        }
+    }
+    if (b->miss && t>=19 && t<130) {
+        int age=t-19;
+        int y=9+(int)(46*ease(age/54.f));
+        int v=(int)roundf(204*(1-ease((age-54)/57.f)));
+        sprite(miss,262,y,0xff000000u+0x10101u*v);
+    }
+}
+
+static void items(const Battle *b) {
+    const wchar_t *names[]={L"ТЕКСТ_7  +23",L"ТЕКСТ_8  +36",L"ТЕКСТ_9  +52",L"ПИРОГ    +92"};
+    for (int i=0;i<4;++i) if (b->inventory & (1u<<i)) {
+        int x=82+268*(i/2),y=269+42*(i%2);
+        if (b->item==i) soul(x-23,y+17,b->blue);
+        line(names[i],x,y,WHITE);
+    }
 }
 
 void render(const Battle *b, uint32_t *pixels) {
     frame = pixels;
     fill32(frame,BLACK,WIDTH*HEIGHT);
-    sans(b->clock);
+    sans(b);
     hud(b);
     if (b->phase==DODGE) { arena(b); return; }
-    outline(30,249,580,141,5,WHITE);
+    outline(31,251,576,140,5,WHITE);
     switch (b->phase) {
     case MENU:
-        glyph(15,51,279,3,0,WHITE);
-        label(1+b->turn%WAVE_COUNT,82,277,WHITE);
-        if (b->turn>=WAVE_COUNT) label(12,82,315,GOLD);
+        letter(L'*',51,270,WHITE);
+        label(1+b->turn%WAVE_COUNT,82,270,WHITE,b->tick/6+1);
+        if (b->turn>=WAVE_COUNT) label(12,82,302,GOLD,8);
         break;
     case SELECT_ACTION:
-        if (b->choice==ITEM && b->inventory) {
-            const int heal[]={23,36,52};
-            for (int i=0;i<3;++i) if (b->inventory & (1u<<i)) {
-                if (i==b->item) soul(59,285+34*i,b->blue);
-                label(7+i,82,275+34*i,WHITE);
-                glyph(17,250,275+34*i,3,0,WHITE);
-                number(heal[i],274,275+34*i,3,0,WHITE);
-            }
-        } else {
+        if (b->choice==ITEM && b->inventory) items(b);
+        else {
             if (b->choice!=ITEM) soul(59,287,b->blue);
-            label(b->choice==ITEM?10:b->choice==MERCY?11:5+b->choice,82,277,WHITE);
+            label(b->choice==ITEM?10:b->choice==MERCY?11:5+b->choice,82,270,WHITE,8);
         }
         break;
     case AIM: meter(b->aim_x); break;
     case RESULT:
-        if (b->miss) { sprite(miss,262,34,RGB(198,198,198)); meter(b->aim_x); }
-        else if (b->choice==ACT) {
-            soul(59,287,b->turn%2==0);
-            label(1+b->turn%WAVE_COUNT,82,277,WHITE);
-        } else label(b->choice==ITEM?7+b->item:11,82,277,WHITE);
+        if (b->choice==FIGHT) strike(b);
+        else if (b->choice==ITEM) {
+            if (b->item==3) line(L"ПИРОГ",82,270,WHITE);
+            else label(7+b->item,82,270,WHITE,8);
+        } else {
+            int next=b->turn%WAVE_COUNT;
+            speech(b->choice==ACT?6:9,b->tick);
+            soul(59,287,next==0 || next==2);
+            label(next+1,82,270,WHITE,8);
+        }
         break;
-    case DEAD: label(13,248,309,RED); break;
-    case WON: label(14,248,309,GOLD); break;
+    case DEAD: label(13,256,302,RED,8); break;
+    case WON: label(14,256,302,GOLD,8); break;
     case DODGE: break;
     }
 }
