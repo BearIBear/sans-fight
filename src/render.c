@@ -79,8 +79,8 @@ static int dodge_offset(const Battle *b) {
 
 static void sans(const Battle *b) {
     float a=(b->clock%276)*(6.2831853f/276);
-    int dx=(int)roundf(6*sinf(a));
-    int dy=(int)roundf(3*sinf(2*a));
+    int dx=(int)roundf(2*sinf(a));
+    int dy=(int)roundf(sinf(2*a));
     int x=dodge_offset(b);
     mask(body+26,21,266+x,191,2,WHITE);
     mask(body,25,266+x+dx,139+dy,2,WHITE);

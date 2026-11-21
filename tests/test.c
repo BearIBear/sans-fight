@@ -185,6 +185,22 @@ static int head_center(const Battle *b) {
     return -1;
 }
 
+static void test_idle(void) {
+    Battle b;
+    battle_init(&b);
+    int left=320, right=320, top=91, bottom=91;
+    for (b.clock=0;b.clock<276;++b.clock) {
+        int x=head_center(&b);
+        int y=85;
+        while (y<100 && pixels[y*WIDTH+x]!=0xffffffffu) ++y;
+        if (x<left) left=x;
+        if (x>right) right=x;
+        if (y<top) top=y;
+        if (y>bottom) bottom=y;
+    }
+    assert(left==318 && right==322 && top==90 && bottom==92);
+}
+
 static void test_swing(void) {
     Battle b;
     battle_init(&b);
@@ -242,6 +258,7 @@ int main(void) {
     test_endings();
     test_collision();
     test_jump();
+    test_idle();
     test_beam();
     test_swing();
     stress();
