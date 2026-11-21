@@ -33,8 +33,8 @@ typedef struct {
     int beam_y, hurt_delay;
     Command choice;
     float x, y, vy;
-    int grace, jump_buffer, aim_x;
-    bool grounded, blue, hit, miss;
+    int grace, jump_buffer, jump_boost, aim_x;
+    bool jump_cut, grounded, blue, hit, miss;
     Pool pool;
 } Battle;
 void battle_init(Battle *b);

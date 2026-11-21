@@ -83,7 +83,7 @@ static void begin_wave(Battle *b) {
     b->x = 320;
     b->y = 319;
     b->vy = 0;
-    b->grace = b->jump_buffer = b->cooldown = b->pool.count = 0;
+    b->grace = b->jump_buffer = b->jump_boost = b->cooldown = b->pool.count = 0;
     b->grounded = false;
     schedule(b);
 }
@@ -112,10 +112,22 @@ static void move_soul(Battle *b, Input in) {
         else if (b->jump_buffer) --b->jump_buffer;
         if (b->jump_buffer && b->grace) {
             b->jump_buffer = b->grace = 0;
-            b->vy = -358;
+            b->vy = -110;
+            b->jump_boost = HZ/10;
+            b->jump_cut = false;
         }
-        if (in.dy >= 0 && b->vy < -170) b->vy = -170;
-        b->vy += 820.0f/HZ;
+        // После отпускания повторное нажатие в воздухе не продлевает прыжок.
+        if (in.dy >= 0 && b->vy < 0) {
+            b->jump_boost = 0;
+            b->jump_cut = true;
+        }
+        if (b->jump_boost) {
+            b->vy -= 2400.0f/HZ;
+            --b->jump_boost;
+        } else {
+            float gravity = b->vy < 0 && b->jump_cut ? 2500.0f : 1050.0f;
+            b->vy += gravity/HZ;
+        }
         float y = b->y + b->vy/HZ;
         b->grounded = false;
         // Снизу сквозь платформу можно прыгнуть.
@@ -130,7 +142,10 @@ static void move_soul(Battle *b, Input in) {
             }
         }
         if (y >= FLOOR_Y-8) b->grounded = true;
-        if (b->grounded || y < TOP+8) b->vy = 0;
+        if (b->grounded || y < TOP+8) {
+            b->vy = 0;
+            b->jump_boost = 0;
+        }
         b->y = clamp(y, TOP+8, FLOOR_Y-8);
     } else b->y = clamp(b->y + in.dy*step, TOP+8, FLOOR_Y-8);
     b->x = clamp(x, LEFT+8, RIGHT-8);

@@ -108,6 +108,35 @@ static void test_collision(void) {
     assert(b.hp==87 && !b.karma);
 }
 
+static float jump_height(int hold, bool press_again) {
+    Battle b;
+    battle_init(&b);
+    b.phase=DODGE;
+    b.wave=0;
+    b.x=320;
+    b.y=FLOOR_Y-8;
+    b.grounded=true;
+    float height=0;
+    for (int t=0;t<HZ;++t) {
+        bool again=press_again && t>=hold+1;
+        battle_step(&b,(Input){.dy=(t<hold || again) ? -1 : 0,
+                               .jump=t==0 || (again && t==hold+1)});
+        if (FLOOR_Y-8-b.y>height) height=FLOOR_Y-8-b.y;
+        if (b.grounded) return height;
+    }
+    assert(0);
+    return 0;
+}
+
+static void test_jump(void) {
+    float tap=jump_height(2,false), short_jump=jump_height(6,false);
+    float medium=jump_height(12,false), full=jump_height(60,false);
+    assert(tap>4 && tap<8 && short_jump>15 && short_jump<21);
+    assert(medium>40 && medium<52 && full>75 && full<84);
+    assert(jump_height(6,true)==short_jump);
+    assert(jump_height(0,false)>0 && jump_height(0,false)<tap);
+}
+
 static void test_beam(void) {
     Battle b;
     battle_init(&b);
@@ -190,6 +219,7 @@ int main(void) {
     test_items();
     test_endings();
     test_collision();
+    test_jump();
     test_beam();
     test_swing();
     stress();
