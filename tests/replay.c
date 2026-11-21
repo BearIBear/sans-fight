@@ -57,13 +57,14 @@ static Input play(const Battle *b, bool demo) {
     return in;
 }
 
-static void mix(FILE *file, unsigned cues) {
+static void mix(FILE *file, unsigned cues, bool touching) {
     static unsigned cursor[S_COUNT];
     static bool active[S_COUNT];
     int16_t block[SAMPLE_RATE/HZ];
     for (int i=0;i<S_COUNT;++i) {
         if (cues & (1u<<i)) { active[i]=true; cursor[i]=0; }
     }
+    if (!touching) active[S_HURT]=false;
     for (int k=0;k<SAMPLE_RATE/HZ;++k) {
         float s=0;
         for (int i=0;i<S_COUNT;++i) if (active[i]) {
@@ -92,7 +93,7 @@ int main(int argc, char **argv) {
             ++frames;
         }
         battle_step(&b,play(&b,demo));
-        if (record) mix(audio,b.cues);
+        if (record) mix(audio,b.cues,b.touching);
         if (b.pool.count>peak) peak=b.pool.count;
         cues|=b.cues;
         if (b.cues & ((1u<<S_HURT)|(1u<<S_HEAL)|(1u<<S_CHARGE)|(1u<<S_HIT)))

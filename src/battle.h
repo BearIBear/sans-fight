@@ -8,7 +8,7 @@ enum {
     LEFT = 136, RIGHT = 504, TOP = 254, FLOOR_Y = 385,
     MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 5,
     AIM_TICKS = 168, WAVE_TICKS = 840, SWING_TICKS = 156, SHOT_TICKS = 280,
-    CHARGE_TICKS = 120, FIRE_TICKS = 72, KR_INTERVAL = 12
+    CHARGE_TICKS = 120, FIRE_TICKS = 72, KR_FADE = HZ/2, KR_FAST = 10, KR_SLOW = 2
 };
 
 typedef enum { MENU, SELECT_ACTION, AIM, RESULT, DODGE, DEAD, WON } Phase;
@@ -30,11 +30,11 @@ typedef struct {
     Phase phase;
     int tick, turn, wave, item, hp, karma, cooldown, drain;
     unsigned clock, inventory, cues;
-    int beam_y, hurt_delay;
+    int beam_y, kr_heat;
     Command choice;
     float x, y, vy;
     int grace, jump_buffer, jump_boost, aim_x;
-    bool jump_cut, grounded, blue, hit, miss;
+    bool touching, jump_cut, grounded, blue, hit, miss;
     Pool pool;
 } Battle;
 void battle_init(Battle *b);

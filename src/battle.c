@@ -151,10 +151,18 @@ static void move_soul(Battle *b, Input in) {
     b->x = clamp(x, LEFT+8, RIGHT-8);
 }
 
-static void hurt(Battle *b) {
-    if (!b->hurt_delay) {
-        b->cues |= 1u<<S_HURT;
-        b->hurt_delay = 10;
+static void update_karma(Battle *b) {
+    if (b->touching) b->kr_heat = KR_FADE;
+    else if (b->kr_heat) --b->kr_heat;
+    if (!b->karma) return;
+
+    // Храним доли урона, чтобы смена скорости не сбрасывала прогресс.
+    b->drain += KR_SLOW*KR_FADE + (KR_FAST-KR_SLOW)*b->kr_heat;
+    if (b->drain >= HZ*KR_FADE) {
+        b->drain -= HZ*KR_FADE;
+        --b->hp;
+        --b->karma;
+        if (!b->karma) b->drain = 0;
     }
 }
 
@@ -162,31 +170,25 @@ static void contact(Battle *b) {
     --b->hp;
     b->karma = (int)clamp(b->karma+4,0,b->hp>0 ? fminf(32,b->hp-1) : 0);
     b->cooldown=10;
-    hurt(b);
+    b->cues |= 1u<<S_HURT;
     if (!b->hp) {
         b->cues |= 1u<<S_CRACK;
         enter(b,DEAD);
     }
 }
 
-static void damage(Battle *b) {
-    if (b->cooldown) { --b->cooldown; return; }
+static bool touches_attack(const Battle *b) {
     int t=b->tick%SHOT_TICKS;
     if (b->wave==4 && t>=CHARGE_TICKS && t<CHARGE_TICKS+FIRE_TICKS &&
-        fabsf(b->y-b->beam_y)<18) {
-        contact(b);
-        return;
-    }
+        fabsf(b->y-b->beam_y)<18) return true;
     for (int i=0; i<b->pool.count; ++i) {
         Object o = b->pool.data[i];
         if (o.platform) continue;
         float dx = b->x - clamp(b->x, o.x+1, o.x+o.w-1);
         float dy = b->y - clamp(b->y, o.y+1, o.y+o.h-1);
-        if (dx*dx + dy*dy < 25) {
-            contact(b);
-            return;
-        }
+        if (dx*dx + dy*dy < 25) return true;
     }
+    return false;
 }
 
 static void select_item(Battle *b, int dir) {
@@ -206,7 +208,7 @@ static void confirm(Battle *b) {
         const int heal[] = {23, 36, 52, MAX_HP};
         if (!b->inventory) { enter(b, MENU); return; }
         b->hp = (int)clamp(b->hp + heal[b->item], 0, MAX_HP);
-        b->karma = b->drain = 0;
+        b->karma = b->drain = b->kr_heat = 0;
         b->inventory &= ~(1u << b->item);
         b->cues |= 1u<<S_HEAL;
         break;
@@ -223,13 +225,7 @@ void battle_step(Battle *b, Input in) {
     ++b->clock;
     ++b->tick;
     b->cues=0;
-    if (b->hurt_delay) --b->hurt_delay;
-    if (b->karma && ++b->drain >= KR_INTERVAL) {
-        --b->karma;
-        --b->hp;
-        b->drain = 0;
-        hurt(b);
-    }
+    b->touching = false;
     switch (b->phase) {
     case MENU:
         if (in.move) b->cues |= 1u<<S_MOVE;
@@ -277,7 +273,9 @@ void battle_step(Battle *b, Input in) {
         schedule(b);
         advance_objects(b);
         move_soul(b, in);
-        damage(b);
+        b->touching = touches_attack(b);
+        if (b->cooldown) --b->cooldown;
+        else if (b->touching) contact(b);
         if (b->phase == DODGE && b->tick >= WAVE_TICKS) {
             ++b->turn;
             b->pool.count = 0;
@@ -292,4 +290,6 @@ void battle_step(Battle *b, Input in) {
         if (in.ok && b->tick>30) battle_init(b);
         break;
     }
+    if (b->phase!=DODGE) b->touching = false;
+    if (b->phase!=DEAD && b->phase!=WON) update_karma(b);
 }

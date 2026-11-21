@@ -16,8 +16,13 @@ static void start_audio(void) {
     }
 }
 
-static void play(unsigned cues) {
+static void play(unsigned cues, bool touching) {
     if (!audio_ready) return;
+    if (!touching) {
+        cues &= ~(1u<<S_HURT);
+        if (IsSoundValid(effects[S_HURT]) && IsSoundPlaying(effects[S_HURT]))
+            StopSound(effects[S_HURT]);
+    }
     for (int i=0;i<S_COUNT;++i)
         if ((cues & (1u<<i)) && IsSoundValid(effects[i])) PlaySound(effects[i]);
 }
@@ -89,7 +94,7 @@ int main(void) {
             elapsed += dt>0.1 ? 0.1 : dt;
             while (elapsed>=1.0/HZ) {
                 battle_step(&game,pending);
-                play(game.cues);
+                play(game.cues,game.touching);
                 pending.move=0;
                 pending.ok=pending.jump=pending.back=false;
                 elapsed-=1.0/HZ;

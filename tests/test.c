@@ -92,6 +92,7 @@ static void test_collision(void) {
     battle_init(&b);
     b.phase=DODGE;
     b.wave=1;
+    b.tick=601; // последняя пара костей уже прошла, новых не будет
     b.blue=false;
     b.x=300;
     b.y=350;
@@ -99,13 +100,33 @@ static void test_collision(void) {
     b.pool.data[0]=(Object){295,338,10,40,0,0,false};
     advance(&b,1);
     assert(b.hp==91 && b.karma==4 && (b.cues & (1u<<S_HURT)));
+    assert(b.touching && b.kr_heat==KR_FADE);
+    advance(&b,11);
+    assert(b.touching && b.hp==89 && b.karma==7);
     b.pool.count=0;
-    advance(&b,KR_INTERVAL-1);
-    assert(b.hp==91);
+    int last=0, gap=0, drops=0;
+    for (int i=1;i<=3*HZ;++i) {
+        int hp=b.hp;
+        advance(&b,1);
+        assert(!b.touching && !(b.cues & (1u<<S_HURT)));
+        assert(b.kr_heat==(i<KR_FADE ? KR_FADE-i : 0));
+        if (b.hp<hp) {
+            assert(i-last>=gap);
+            gap=i-last;
+            last=i;
+            ++drops;
+        }
+    }
+    assert(gap==HZ/KR_SLOW && drops==7 && b.hp==82 && b.karma==0);
+    b.phase=MENU;
+    b.karma=4;
+    advance(&b,HZ/2);
+    assert(b.hp==81 && b.karma==3 && !(b.cues & (1u<<S_HURT)));
+    b.phase=DODGE;
+    b.pool.data[0]=(Object){295,338,10,40,0,0,false};
+    b.pool.count=1;
     advance(&b,1);
-    assert(b.hp==90 && b.karma==3 && (b.cues & (1u<<S_HURT)));
-    advance(&b,KR_INTERVAL*3);
-    assert(b.hp==87 && !b.karma);
+    assert(b.touching && b.kr_heat==KR_FADE && (b.cues & (1u<<S_HURT)));
 }
 
 static float jump_height(int hold, bool press_again) {
@@ -152,7 +173,8 @@ static void test_beam(void) {
     assert(b.hp==MAX_HP-1);
     assert((b.cues & (1u<<S_BEAM)) && (b.cues & (1u<<S_ROAR)));
     b.y=TOP+10;
-    advance(&b,KR_INTERVAL*4);
+    advance(&b,HZ*2);
+    assert(!b.touching && !(b.cues & (1u<<S_HURT)));
     assert(b.hp==MAX_HP-5 && b.karma==0);
 }
 
