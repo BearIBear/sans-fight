@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #define RGB(r,g,b) (0xff000000u | ((b##u)<<16) | ((g##u)<<8) | (r##u))
 #define WHITE RGB(255,255,255)
@@ -126,33 +127,52 @@ static void label(int id, int x, int y, uint32_t color, int count) {
 }
 
 static void speech(int n, int tick) {
-    rect(402,99,196,68,WHITE);
-    rect(396,105,208,56,WHITE);
-    for (int i=0;i<16;++i) rect(380+i,136-i,i+1,2,WHITE);
+    const int inset[16]={12,9,7,6,5,4,3,2,2,1,1,1,0,0,0,0};
+    for (int i=0;i<100;++i) {
+        int edge=i<16 ? inset[i] : i>=84 ? inset[99-i] : 0;
+        rect(412+edge,109+i,208-2*edge,1,WHITE);
+    }
+    for (int i=0;i<25;++i) {
+        int half=(i*8+9)/25;
+        rect(387+i,143-half,1,2*half+1,WHITE);
+    }
     const int offsets[]={0,9,17,25,33,42,51+n*8};
-    int x=426;
+    int x=420;
     for (int i=0;i<7 && 8*i<=tick;++i) {
         int w=i==6?8:i==5?9:offsets[i+1]-offsets[i];
-        strip(comic_font,19,offsets[i],w,x,112,2,BLACK);
-        x+=w*2+5;
+        strip(comic_font,19,offsets[i],w,x,119,1,BLACK);
+        x+=w+2;
+    }
+}
+
+static void panel_text(const char *text, int x, int y, int scale, uint32_t color) {
+    static const char glyphs[]="LAJEVHPKR0123456789";
+    for (;*text;++text) {
+        const char *glyph=strchr(glyphs,*text);
+        if (!glyph) continue;
+        int offset=5*(int)(glyph-glyphs);
+        strip(panel_font,5,offset,5,x,y,scale,color);
+        x+=scale==2 ? 13 : 15;
     }
 }
 
 static void hp_number(int n, int x, uint32_t color) {
-    strip(small_font,7,n/10*5,5,x,404,3,color);
-    strip(small_font,7,n%10*5,5,x+15,404,3,color);
+    char digits[3]={(char)('0'+n/10),(char)('0'+n%10),0};
+    panel_text(digits,x,404,3,color);
 }
 
 static void hud(const Battle *b) {
-    sprite(nameplate,29,404,WHITE);
-    sprite(hp,223,406,WHITE);
-    sprite(kr,374,406,WHITE);
+    panel_text("LAJE",29,404,3,WHITE);
+    panel_text("LV",116,404,3,WHITE);
+    panel_text("19",155,404,3,WHITE);
+    panel_text("HP",223,406,2,WHITE);
+    panel_text("KR",374,406,2,WHITE);
     rect(254,401,111,21,RGB(185,0,0));
     rect(254,401,b->hp*111/MAX_HP,21,PINK);
     rect(254,401,(b->hp-b->karma)*111/MAX_HP,21,GOLD);
     uint32_t c=b->karma ? RGB(235,0,255) : WHITE;
     hp_number(b->hp,414,c);
-    strip(small_font,7,50,5,454,404,3,c);
+    for (int i=0;i<4;++i) rect(454+3*i,416-3*i,3,3,c);
     hp_number(MAX_HP,477,c);
     const int xs[]={31,184,344,499};
     for (int i=0;i<4;++i) {
