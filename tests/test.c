@@ -87,6 +87,49 @@ static void test_endings(void) {
     assert(b.phase==MENU && b.turn==0);
 }
 
+static void test_hurt_audio(void) {
+    enum { BLOCK=SAMPLE_RATE/HZ };
+    int16_t block[BLOCK];
+    HurtPlayer p={0};
+    Clip clip=clips[S_HURT];
+
+    // Короткое касание должно проиграть исходный звук целиком.
+    for (unsigned i=0;i<clip.length+BLOCK;i+=BLOCK) {
+        hurt_render(&p,i==0,i==0,block,BLOCK);
+        for (unsigned j=0;j<BLOCK;++j) {
+            int16_t expected=i+j<clip.length ? (int16_t)(clip.samples[i+j]*clip.gain) : 0;
+            assert(block[j]==expected);
+        }
+    }
+    assert(!p.current.active);
+
+    // Запрос на старт сохраняется, даже если на момент вывода уже нет контакта.
+    hurt_render(&p,true,false,block,BLOCK);
+    assert(p.current.active && p.current.pos==BLOCK);
+    hurt_render(&p,true,true,block,BLOCK);
+    for (int i=0;i<3*HZ;++i) {
+        hurt_render(&p,false,true,block,BLOCK);
+        int peak=0;
+        for (int j=0;j<BLOCK;++j)
+            if (abs(block[j])>peak) peak=abs(block[j]);
+        assert(peak>100 && p.current.active);
+    }
+    hurt_render(&p,false,false,block,BLOCK);
+    assert(p.current.active);
+    for (int i=0;i<HZ;++i) hurt_render(&p,false,false,block,BLOCK);
+    assert(!p.current.active);
+    for (int j=0;j<BLOCK;++j) assert(!block[j]);
+
+    // Отпускаем в середине склейки и проверяем повторный вход.
+    p=(HurtPlayer){0};
+    for (int i=0;i<17;++i) hurt_render(&p,i==0,true,block,BLOCK);
+    assert(p.current.blending);
+    hurt_render(&p,false,false,block,BLOCK);
+    assert(!p.current.blending && p.current.active);
+    hurt_render(&p,true,true,block,BLOCK);
+    assert(!p.fade && p.current.pos==BLOCK);
+}
+
 static void test_collision(void) {
     Battle b;
     battle_init(&b);
@@ -103,6 +146,7 @@ static void test_collision(void) {
     assert(b.touching && b.kr_heat==KR_FADE);
     advance(&b,11);
     assert(b.touching && b.hp==89 && b.karma==7);
+    assert(!(b.cues & (1u<<S_HURT)));
     b.pool.count=0;
     int last=0, gap=0, drops=0;
     for (int i=1;i<=3*HZ;++i) {
@@ -256,6 +300,7 @@ int main(void) {
     test_menu();
     test_items();
     test_endings();
+    test_hurt_audio();
     test_collision();
     test_jump();
     test_idle();
