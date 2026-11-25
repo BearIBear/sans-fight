@@ -1,6 +1,7 @@
 #ifndef AUDIO_H
 #define AUDIO_H
 #include <stdint.h>
+#include <stdbool.h>
 
 enum { SAMPLE_RATE=24000 };
 typedef enum {
@@ -13,4 +14,16 @@ typedef struct {
     float gain;
 } Clip;
 extern const Clip clips[S_COUNT];
+
+typedef struct {
+    unsigned pos;
+    bool active, blending;
+} HurtVoice;
+
+typedef struct {
+    HurtVoice current, previous;
+    unsigned fade;
+} HurtPlayer;
+
+void hurt_render(HurtPlayer *p, bool start, bool held, int16_t *out, unsigned count);
 #endif

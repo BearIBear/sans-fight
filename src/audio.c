@@ -17,3 +17,42 @@ const Clip clips[S_COUNT] = {
     [S_BREAK]  = SAMPLE(11,0.83f),
     [S_TEXT]   = SAMPLE(12,1.00f)
 };
+
+// Границы подобраны по форме волны snd_hurt1 при 24 кГц.
+enum { LOOP_IN=1104, LOOP_OUT=3354, BLEND=192, RESTART_FADE=96 };
+_Static_assert(LOOP_OUT+BLEND < sizeof(pcm5)/sizeof(pcm5[0]), "Invalid hurt loop");
+
+static float hurt_sample(HurtVoice *v, bool held) {
+    if (!v->active) return 0;
+    float sample=pcm5[v->pos];
+    if (v->pos==LOOP_OUT && held) v->blending=true;
+    if (v->blending) {
+        unsigned i=v->pos-LOOP_OUT;
+        float t=(i+1)/(float)BLEND;
+        t=t*t*(3-2*t);
+        sample+=(pcm5[LOOP_IN+i]-sample)*t;
+        if (i+1==BLEND) {
+            v->pos=LOOP_IN+i;
+            v->blending=false;
+        }
+    }
+    if (++v->pos==clips[S_HURT].length) v->active=false;
+    return sample;
+}
+
+void hurt_render(HurtPlayer *p, bool start, bool held, int16_t *out, unsigned count) {
+    if (start) {
+        p->previous=p->current;
+        p->fade=p->previous.active ? RESTART_FADE : 0;
+        p->current=(HurtVoice){.active=true};
+    }
+    for (unsigned i=0;i<count;++i) {
+        float s=hurt_sample(&p->current,held);
+        if (p->fade) {
+            float old=hurt_sample(&p->previous,false);
+            s+=(old-s)*(p->fade/(float)RESTART_FADE);
+            --p->fade;
+        }
+        out[i]=(int16_t)(s*clips[S_HURT].gain);
+    }
+}
