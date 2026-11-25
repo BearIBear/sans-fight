@@ -170,7 +170,6 @@ static void contact(Battle *b) {
     --b->hp;
     b->karma = (int)clamp(b->karma+4,0,b->hp>0 ? fminf(32,b->hp-1) : 0);
     b->cooldown=10;
-    b->cues |= 1u<<S_HURT;
     if (!b->hp) {
         b->cues |= 1u<<S_CRACK;
         enter(b,DEAD);
@@ -225,6 +224,7 @@ void battle_step(Battle *b, Input in) {
     ++b->clock;
     ++b->tick;
     b->cues=0;
+    bool was_touching = b->touching;
     b->touching = false;
     switch (b->phase) {
     case MENU:
@@ -274,6 +274,7 @@ void battle_step(Battle *b, Input in) {
         advance_objects(b);
         move_soul(b, in);
         b->touching = touches_attack(b);
+        if (b->touching && !was_touching) b->cues |= 1u<<S_HURT;
         if (b->cooldown) --b->cooldown;
         else if (b->touching) contact(b);
         if (b->phase == DODGE && b->tick >= WAVE_TICKS) {

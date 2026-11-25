@@ -2,6 +2,7 @@ CC ?= cc
 WINCC ?= x86_64-w64-mingw32-gcc
 NASM ?= nasm
 FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
+WINDOW = src/main.c src/music.S
 CORE = src/battle.c src/render.c src/audio.c
 DEPS = src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
@@ -18,13 +19,13 @@ build/fill.obj: src/fill.asm | build
 build/fill.o: src/fill.asm | build
 	$(NASM) -f elf64 $< -o $@
 
-build/SansBattle.exe: src/main.c $(CORE) $(DEPS) build/fill.obj vendor/raylib/libraylib.a | build
-	$(WINCC) $(FLAGS) -DUSE_ASM -Ivendor/raylib src/main.c $(CORE) build/fill.obj $(WINLIBS) -o $@
+build/SansBattle.exe: $(WINDOW) assets/megalovania.ogg $(CORE) $(DEPS) build/fill.obj vendor/raylib/libraylib.a | build
+	$(WINCC) $(FLAGS) -DUSE_ASM -Ivendor/raylib $(WINDOW) $(CORE) build/fill.obj $(WINLIBS) -o $@
 
 linux: build/SansBattle
 
-build/SansBattle: src/main.c $(CORE) $(DEPS) | build
-	$(CC) $(FLAGS) src/main.c $(CORE) $$(pkg-config --cflags --libs raylib) -lm -o $@
+build/SansBattle: $(WINDOW) assets/megalovania.ogg $(CORE) $(DEPS) | build
+	$(CC) $(FLAGS) $(WINDOW) $(CORE) $$(pkg-config --cflags --libs raylib) -lm -o $@
 
 build/replay: tests/replay.c $(CORE) $(DEPS) | build
 	$(CC) $(FLAGS) $(CORE) $< -lm -o $@
@@ -43,7 +44,7 @@ test-asm: build/fill.o
 
 video: build/replay
 	./build/replay --video build/audio.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -threads 5 build/frames.mp4
-	ffmpeg -loglevel error -y -i build/frames.mp4 -f s16le -ar 24000 -ac 1 -i build/audio.raw -c:v copy -c:a aac -b:a 128k -movflags +faststart build/SansBattle.mp4
+	ffmpeg -loglevel error -y -i build/frames.mp4 -f s16le -ar 24000 -ac 1 -i build/audio.raw -stream_loop -1 -i assets/megalovania.ogg -filter_complex "[1:a]aresample=48000,pan=stereo|c0=c0|c1=c0[sfx];[2:a]volume=0.30[bg];[sfx][bg]amix=inputs=2:duration=first:normalize=0[out]" -map 0:v -map "[out]" -c:v copy -c:a aac -b:a 192k -movflags +faststart build/SansBattle.mp4
 
 clean:
 	rm -rf build

@@ -29,7 +29,9 @@ static Input play(const Battle *b, bool demo) {
     case DODGE:
         switch (b->wave) {
         case 0:
-            in.jump = t%120==80 && t<720 && (!demo || t>120);
+            if (demo && t>=113 && t<180) in.dx=-1;
+            if (demo && t>=182 && t<249) in.dx=1;
+            in.jump = t%120==80 && t<720 && (!demo || t>240);
             in.dy = t%120>=80 || t%120<33 ? -1 : 0;
             break;
         case 1: {
@@ -60,13 +62,14 @@ static Input play(const Battle *b, bool demo) {
 static void mix(FILE *file, unsigned cues, bool touching) {
     static unsigned cursor[S_COUNT];
     static bool active[S_COUNT];
+    static HurtPlayer player;
     int16_t block[SAMPLE_RATE/HZ];
+    hurt_render(&player,cues & (1u<<S_HURT),touching,block,SAMPLE_RATE/HZ);
     for (int i=0;i<S_COUNT;++i) {
-        if (cues & (1u<<i)) { active[i]=true; cursor[i]=0; }
+        if (i!=S_HURT && (cues & (1u<<i))) { active[i]=true; cursor[i]=0; }
     }
-    if (!touching) active[S_HURT]=false;
     for (int k=0;k<SAMPLE_RATE/HZ;++k) {
-        float s=0;
+        float s=block[k];
         for (int i=0;i<S_COUNT;++i) if (active[i]) {
             s+=clips[i].samples[cursor[i]++]*clips[i].gain;
             if (cursor[i]>=clips[i].length) active[i]=false;
