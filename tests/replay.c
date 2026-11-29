@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
         if (record) mix(audio,b.cues,b.touching);
         if (b.pool.count>peak) peak=b.pool.count;
         cues|=b.cues;
-        if (b.cues & ((1u<<S_HURT)|(1u<<S_HEAL)|(1u<<S_CHARGE)|(1u<<S_HIT)))
+        if (b.cues & ((1u<<S_HURT)|(1u<<S_HEAL)|(1u<<S_BLASTER)|(1u<<S_HIT)))
             fprintf(stderr,"%.2f s, wave %d, hp %d, kr %d, cues %x\n",i/(float)HZ,b.turn+1,b.hp,b.karma,b.cues);
         if (b.phase==WON && b.tick==180) {
             if (audio) fclose(audio);

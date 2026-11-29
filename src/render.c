@@ -240,14 +240,8 @@ static void blaster(const Battle *b, bool left) {
     int slide=(int)roundf(125*(1-ease(t/36.f)+ease((delay-FIRE_TICKS)/30.f)));
     int cx=left?67-slide:573+slide;
     int y=b->beam_y;
-    int index=delay>=0 ? 5 : t<64 ? 0 : (t-64)/12;
+    int index=delay>=0 ? 5 : t*5/CHARGE_TICKS;
     if (delay>=FIRE_TICKS) index=5-(delay-FIRE_TICKS)/6;
-    if (delay>=0 && delay<FIRE_TICKS) {
-        int start=left?cx+36:LEFT, end=left?RIGHT:cx-36;
-        rect(start,y-13,end-start,26,WHITE);
-        rect(start,y-16,end-start,2,WHITE);
-        rect(start,y+15,end-start,2,WHITE);
-    }
     for (int i=0;i<57;++i) for (int j=0;j<43;++j)
         if (frames[index][i][j]=='#')
             rect(cx+(left?i-28:28-i)*2,y+(j-21)*2,2,2,WHITE);
@@ -276,6 +270,14 @@ static void arena(const Battle *b) {
     }
     if (b->wave==4) {
         int shot=b->tick/SHOT_TICKS;
+        Beam beam=beam_at(b->tick);
+        if (beam.opacity) {
+            int start=shot==1 ? LEFT : 89;
+            int end=shot==0 ? RIGHT : 551;
+            // На чёрном фоне белый луч с прозрачностью даёт серый цвет.
+            uint32_t color=BLACK+0x10101u*beam.opacity;
+            rect(start,b->beam_y-beam.radius,end-start,beam.radius*2,color);
+        }
         if (shot!=1) blaster(b,true);
         if (shot!=0) blaster(b,false);
     }

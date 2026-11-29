@@ -8,14 +8,15 @@ enum {
     LEFT = 136, RIGHT = 504, TOP = 254, FLOOR_Y = 385,
     MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 5,
     AIM_TICKS = 168, WAVE_TICKS = 840, SWING_TICKS = 156, SHOT_TICKS = 280,
-    CHARGE_TICKS = 120, FIRE_TICKS = 72, KR_FADE = HZ/2, KR_FAST = 10, KR_SLOW = 2
+    CHARGE_TICKS = 90, FIRE_TICKS = 72, BEAM_PEAK = 18,
+    KR_FADE = HZ/2, KR_FAST = 10, KR_SLOW = 2
 };
 
 typedef enum { MENU, SELECT_ACTION, AIM, RESULT, DODGE, DEAD, WON } Phase;
 typedef enum { FIGHT, ACT, ITEM, MERCY } Command;
 typedef struct {
     int dx, dy;                  // зажатые направления, от -1 до 1
-    int move;                    // одно нажатие в меню
+    int move;               // нажатия по горизонтали и вертикали
     bool ok, back, jump, focus;
 } Input;
 typedef struct {
@@ -37,6 +38,8 @@ typedef struct {
     bool touching, jump_cut, grounded, blue, hit, miss;
     Pool pool;
 } Battle;
+typedef struct { int radius, opacity; } Beam;
+Beam beam_at(int tick);
 void battle_init(Battle *b);
 void battle_step(Battle *b, Input in);
 void render(const Battle *b, uint32_t *pixels);

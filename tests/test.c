@@ -122,7 +122,7 @@ static void test_hurt_audio(void) {
 
     // Отпускаем в середине склейки и проверяем повторный вход.
     p=(HurtPlayer){0};
-    for (int i=0;i<17;++i) hurt_render(&p,i==0,true,block,BLOCK);
+    for (int i=0;i<16;++i) hurt_render(&p,i==0,true,block,BLOCK);
     assert(p.current.blending);
     hurt_render(&p,false,false,block,BLOCK);
     assert(!p.current.blending && p.current.active);
@@ -210,12 +210,36 @@ static void test_beam(void) {
     b.choice=ACT;
     b.tick=131;
     battle_step(&b,(Input){0});
-    assert(b.wave==4 && b.cues==(1u<<S_CHARGE) && !b.blue);
+    assert(b.wave==4 && b.cues==(1u<<S_BLASTER) && !b.blue);
+    assert(clips[S_BLASTER].length==SHOT_TICKS*(SAMPLE_RATE/HZ));
+    for (int i=0;i<3;++i) {
+        int start=i*SHOT_TICKS+CHARGE_TICKS;
+        assert(!beam_at(start-1).radius);
+        assert(beam_at(start).radius==2);
+        assert(beam_at(start+BEAM_PEAK).radius==19);
+        for (int j=1;j<=FIRE_TICKS;++j) {
+            Beam before=beam_at(start+j-1), now=beam_at(start+j);
+            if (j<=BEAM_PEAK) assert(now.radius>=before.radius);
+            else assert(now.radius<=before.radius);
+            assert(now.opacity<=before.opacity);
+        }
+        assert(!beam_at(start+FIRE_TICKS).opacity);
+    }
+    Battle edge=b;
+    edge.y+=14;
+    advance(&edge,CHARGE_TICKS);
+    assert(!edge.touching);
+    advance(&edge,BEAM_PEAK);
+    assert(edge.touching);
+    advance(&edge,FIRE_TICKS-BEAM_PEAK-1);
+    assert(!edge.touching);
+    advance(&edge,SHOT_TICKS-CHARGE_TICKS-FIRE_TICKS+1);
+    assert(edge.cues==(1u<<S_BLASTER));
     advance(&b,CHARGE_TICKS-1);
     assert(b.hp==MAX_HP);
     battle_step(&b,(Input){0});
     assert(b.hp==MAX_HP-1);
-    assert((b.cues & (1u<<S_BEAM)) && (b.cues & (1u<<S_ROAR)));
+    assert(b.touching && b.cues==(1u<<S_HURT));
     b.y=TOP+10;
     advance(&b,HZ*2);
     assert(!b.touching && !(b.cues & (1u<<S_HURT)));

@@ -35,10 +35,9 @@ static void schedule(Battle *b) {
     case 4:
         if (t>=WAVE_TICKS) break;
         if (t%SHOT_TICKS==0) {
-            b->beam_y=(int)clamp(roundf(b->y),TOP+14,FLOOR_Y-29);
-            b->cues |= 1u<<S_CHARGE;
+            b->beam_y=(int)clamp(roundf(b->y),TOP+19,FLOOR_Y-19);
+            b->cues |= 1u<<S_BLASTER;
         }
-        if (t%SHOT_TICKS==CHARGE_TICKS) b->cues |= (1u<<S_BEAM) | (1u<<S_ROAR);
         break;
     case 0:
         if (t <= 600 && t % 120 == 0) {
@@ -176,10 +175,24 @@ static void contact(Battle *b) {
     }
 }
 
+Beam beam_at(int tick) {
+    int t=tick%SHOT_TICKS-CHARGE_TICKS;
+    if (t<0 || t>=FIRE_TICKS) return (Beam){0};
+    if (t<BEAM_PEAK) {
+        float u=t/(float)BEAM_PEAK;
+        return (Beam){2+(int)roundf(17*u*(2-u)),255};
+    }
+    float u=(t-BEAM_PEAK)/(float)(FIRE_TICKS-BEAM_PEAK);
+    float fade=1-u*u*(3-2*u);
+    int radius=(int)roundf(19*(1-u*u));
+    return (Beam){radius,(int)roundf(255*fade)};
+}
+
 static bool touches_attack(const Battle *b) {
-    int t=b->tick%SHOT_TICKS;
-    if (b->wave==4 && t>=CHARGE_TICKS && t<CHARGE_TICKS+FIRE_TICKS &&
-        fabsf(b->y-b->beam_y)<18) return true;
+    if (b->wave==4) {
+        Beam beam=beam_at(b->tick);
+        if (beam.opacity>=20 && fabsf(b->y-b->beam_y)<beam.radius+5) return true;
+    }
     for (int i=0; i<b->pool.count; ++i) {
         Object o = b->pool.data[i];
         if (o.platform) continue;

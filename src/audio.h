@@ -5,8 +5,8 @@
 
 enum { SAMPLE_RATE=24000 };
 typedef enum {
-    S_MOVE, S_OK, S_SWING, S_HIT, S_HEAL, S_HURT, S_SANS, S_CHARGE,
-    S_BEAM, S_ROAR, S_CRACK, S_BREAK, S_TEXT, S_COUNT
+    S_MOVE, S_OK, S_SWING, S_HIT, S_HEAL, S_HURT, S_SANS, S_BLASTER,
+    S_CRACK, S_BREAK, S_TEXT, S_COUNT
 } Cue;
 typedef struct {
     const int16_t *samples;
@@ -17,7 +17,7 @@ extern const Clip clips[S_COUNT];
 
 typedef struct {
     unsigned pos;
-    bool active, blending;
+    bool active, blending, looped;
 } HurtVoice;
 
 typedef struct {

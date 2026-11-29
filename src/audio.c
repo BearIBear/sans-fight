@@ -10,30 +10,35 @@ const Clip clips[S_COUNT] = {
     [S_HEAL]   = SAMPLE(4,0.82f),
     [S_HURT]   = SAMPLE(5,0.53f),
     [S_SANS]   = SAMPLE(6,0.58f),
-    [S_CHARGE] = SAMPLE(7,0.47f),
-    [S_BEAM]   = SAMPLE(8,0.42f),
-    [S_ROAR]   = SAMPLE(9,0.32f),
+    [S_BLASTER]= SAMPLE(7,0.65f),
     [S_CRACK]  = SAMPLE(10,0.90f),
     [S_BREAK]  = SAMPLE(11,0.83f),
     [S_TEXT]   = SAMPLE(12,1.00f)
 };
 
 // Границы подобраны по форме волны snd_hurt1 при 24 кГц.
-enum { LOOP_IN=1104, LOOP_OUT=3354, BLEND=192, RESTART_FADE=96 };
+enum { LOOP_IN=1104, LOOP_OUT=3112, BLEND=192, RESTART_FADE=96 };
 _Static_assert(LOOP_OUT+BLEND < sizeof(pcm5)/sizeof(pcm5[0]), "Invalid hurt loop");
 
 static float hurt_sample(HurtVoice *v, bool held) {
     if (!v->active) return 0;
     float sample=pcm5[v->pos];
+    // После первого прохода приглушаем повтор. Концовка возвращается к исходной громкости.
+    const float gain=0.82f;
+    if (v->looped && v->pos<LOOP_OUT+BLEND) {
+        float tail=v->pos>LOOP_OUT && !v->blending ? (v->pos-LOOP_OUT)/(float)BLEND : 0;
+        sample*=gain+(1-gain)*tail;
+    }
     if (v->pos==LOOP_OUT && held) v->blending=true;
     if (v->blending) {
         unsigned i=v->pos-LOOP_OUT;
         float t=(i+1)/(float)BLEND;
         t=t*t*(3-2*t);
-        sample+=(pcm5[LOOP_IN+i]-sample)*t;
+        sample+=(pcm5[LOOP_IN+i]*gain-sample)*t;
         if (i+1==BLEND) {
             v->pos=LOOP_IN+i;
             v->blending=false;
+            v->looped=true;
         }
     }
     if (++v->pos==clips[S_HURT].length) v->active=false;
