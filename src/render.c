@@ -105,15 +105,36 @@ static void letter(wchar_t ch, int x, int y, uint32_t color) {
         strip(dialog_font,16,offset,width,x,y,2,color);
         return;
     }
-    const unsigned char extra[][9]={
+    static const wchar_t shared[]=L"Ваесор.PH";
+    pos=wcschr(shared,ch);
+    if (pos) {
+        int i=(int)(pos-shared);
+        strip(item_font,16,7*i-(i>6 ? 4 : 0),i==6 ? 3 : 7,x,y,2,color);
+        return;
+    }
+    static const wchar_t ru[]=L"ПИГнжктигйыълвпд";
+    static const unsigned char extra[][10]={
         {63,51,51,51,51,51,51,51,51},
         {51,51,55,55,63,59,59,51,51},
-        {63,48,48,48,48,48,48,48,48}
+        {63,48,48,48,48,48,48,48,48},
+        {0,0,51,51,51,63,51,51,51},
+        {0,0,45,45,30,12,30,45,45},
+        {0,0,51,51,54,60,54,51,51},
+        {0,0,63,12,12,12,12,12,12},
+        {0,0,51,51,55,63,59,51,51},
+        {0,0,63,48,48,48,48,48,48},
+        {30,0,51,51,55,63,59,51,51},
+        {0,0,49,49,49,61,53,53,61},
+        {0,0,56,24,24,30,27,27,30},
+        {0,0,31,27,27,27,27,27,51},
+        {0,0,62,51,51,62,51,51,62},
+        {0,0,63,51,51,51,51,51,51},
+        {0,0,30,22,22,22,22,38,63,33}
     };
-    int id=ch==L'П'?0:ch==L'И'?1:ch==L'Г'?2:-1;
-    if (id<0) return;
-    for (int i=0;i<9;++i) for (int j=0;j<6;++j)
-        if (extra[id][i] & (32>>j)) rect(x+2*j,y+8+2*i,2,2,color);
+    pos=wcschr(ru,ch);
+    if (!pos) return;
+    for (int i=0;i<10;++i) for (int j=0;j<6;++j)
+        if (extra[pos-ru][i] & (32>>j)) rect(x+2*j,y+8+2*i,2,2,color);
 }
 
 static void line(const wchar_t *s, int x, int y, uint32_t color) {
@@ -306,12 +327,25 @@ static void strike(const Battle *b) {
 }
 
 static void items(const Battle *b) {
-    const wchar_t *names[]={L"ТЕКСТ_7  +23",L"ТЕКСТ_8  +36",L"ТЕКСТ_9  +52",L"ПИРОГ    +92"};
-    for (int i=0;i<4;++i) if (b->inventory & (1u<<i)) {
-        int x=82+268*(i/2),y=269+42*(i%2);
-        if (b->item==i) soul(x-23,y+17,b->blue);
-        line(names[i],x,y,WHITE);
+    static const wchar_t *names[]={L"Снежок",L"Снежок",L"Пирог",L"Стейк"};
+    for (int slot=0;slot<4;++slot) {
+        int id=item_at(b,slot);
+        if (id<0) break;
+        int x=99+240*(slot%2), y=270+32*(slot/2);
+        if (b->item==id) soul(x-28,y+17,b->blue);
+        letter(L'*',x,y,WHITE);
+        line(names[id],x+32,y,WHITE);
     }
+}
+
+static void meal(const Battle *b) {
+    static const wchar_t *names[]={L"снежок.",L"снежок.",L"пирог.",L"стейк."};
+    wchar_t result[32];
+    swprintf(result,32,L"Восстановлено %d HP.",b->healed);
+    line(L"* Вы съели ",51,270,WHITE);
+    line(names[b->item],51+11*16,270,WHITE);
+    line(L"* ",51,302,WHITE);
+    line(result,83,302,WHITE);
 }
 
 void render(const Battle *b, uint32_t *pixels) {
@@ -328,19 +362,19 @@ void render(const Battle *b, uint32_t *pixels) {
         if (b->turn>=WAVE_COUNT) label(12,82,302,GOLD,8);
         break;
     case SELECT_ACTION:
-        if (b->choice==ITEM && b->inventory) items(b);
-        else {
-            if (b->choice!=ITEM) soul(59,287,b->blue);
-            label(b->choice==ITEM?10:b->choice==MERCY?11:5+b->choice,82,270,WHITE,8);
+        if (b->choice==ITEM) {
+            if (b->inventory) items(b);
+            else line(L"* Нет еды.",51,270,WHITE);
+        } else {
+            soul(59,287,b->blue);
+            label(b->choice==MERCY?11:5+b->choice,82,270,WHITE,8);
         }
         break;
     case AIM: meter(b->aim_x); break;
     case RESULT:
         if (b->choice==FIGHT) strike(b);
-        else if (b->choice==ITEM) {
-            if (b->item==3) line(L"ПИРОГ",82,270,WHITE);
-            else label(7+b->item,82,270,WHITE,8);
-        } else {
+        else if (b->choice==ITEM) meal(b);
+        else {
             int next=b->turn%WAVE_COUNT;
             speech(b->choice==ACT?6:9,b->tick);
             soul(59,287,next==0 || next==2);

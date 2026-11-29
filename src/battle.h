@@ -16,7 +16,7 @@ typedef enum { MENU, SELECT_ACTION, AIM, RESULT, DODGE, DEAD, WON } Phase;
 typedef enum { FIGHT, ACT, ITEM, MERCY } Command;
 typedef struct {
     int dx, dy;                  // зажатые направления, от -1 до 1
-    int move;               // нажатия по горизонтали и вертикали
+    int move, row;               // нажатия по горизонтали и вертикали
     bool ok, back, jump, focus;
 } Input;
 typedef struct {
@@ -29,7 +29,7 @@ typedef struct {
 } Pool;
 typedef struct {
     Phase phase;
-    int tick, turn, wave, item, hp, karma, cooldown, drain;
+    int tick, turn, wave, item, hp, healed, karma, cooldown, drain;
     unsigned clock, inventory, cues;
     int beam_y, kr_heat;
     Command choice;
@@ -40,6 +40,7 @@ typedef struct {
 } Battle;
 typedef struct { int radius, opacity; } Beam;
 Beam beam_at(int tick);
+int item_at(const Battle *b, int slot);
 void battle_init(Battle *b);
 void battle_step(Battle *b, Input in);
 void render(const Battle *b, uint32_t *pixels);

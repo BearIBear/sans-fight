@@ -113,12 +113,12 @@ static Input read_input(void) {
     bool left = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
     bool up = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
     bool down = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
-    bool forward = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) ||
-                   IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
     bool jump = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W);
-    bool backward = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || jump;
+    bool next = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D);
+    bool prev = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A);
+    bool down_press = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
     return (Input){
-        .dx=right-left, .dy=down-up, .move=forward-backward,
+        .dx=right-left, .dy=down-up, .move=next-prev, .row=down_press-jump,
         .ok=IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE),
         .back=IsKeyPressed(KEY_X) || IsKeyPressed(KEY_BACKSPACE),
         .jump=jump, .focus=IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)
@@ -163,7 +163,7 @@ int main(void) {
             now.ok |= pending.ok;
             now.jump |= pending.jump;
             now.back |= pending.back;
-            if (!now.move) now.move=pending.move;
+            if (!now.move && !now.row) { now.move=pending.move; now.row=pending.row; }
             pending=now;
             double dt=GetFrameTime();
             elapsed += dt>0.1 ? 0.1 : dt;
@@ -171,7 +171,7 @@ int main(void) {
                 battle_step(&game,pending);
                 if (!game.clock) restart_audio();
                 play(game.cues,game.touching);
-                pending.move=0;
+                pending.move=pending.row=0;
                 pending.ok=pending.jump=pending.back=false;
                 elapsed-=1.0/HZ;
             }

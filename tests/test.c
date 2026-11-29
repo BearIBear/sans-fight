@@ -39,33 +39,69 @@ static void test_menu(void) {
 
 static void test_items(void) {
     Battle b;
+    const Input down={.row=1}, up={.row=-1}, left={.move=-1};
     battle_init(&b);
-    b.hp=11;
-    b.karma=4;
     b.choice=ITEM;
     battle_step(&b,ok);
-    battle_step(&b,next);
-    battle_step(&b,ok);
-    assert(b.hp==47 && !b.karma && b.inventory==13);
-    b.phase=MENU;
-    battle_step(&b,ok);
-    battle_step(&b,next);
+    assert(b.item==0);
+    battle_step(&b,down);
     assert(b.item==2);
+    battle_step(&b,next);
+    assert(b.item==3);
+    battle_step(&b,up);
+    assert(b.item==1);
+    battle_step(&b,left);
+    assert(b.item==0);
+    battle_step(&b,back);
+    assert(b.phase==MENU && b.inventory==15);
+    b.hp=11;
+    b.karma=4;
     battle_step(&b,ok);
-    assert(b.hp==MAX_HP && b.inventory==9);
+    battle_step(&b,next);
+    battle_step(&b,ok);
+    assert(b.hp==56 && b.healed==45 && !b.karma && b.inventory==13);
+    assert(b.phase==RESULT && (b.cues & (1u<<S_HEAL)));
+    assert(item_at(&b,0)==0 && item_at(&b,1)==2 && item_at(&b,2)==3);
+    assert(item_at(&b,3)==-1);
+    advance(&b,2*HZ-1);
+    assert(b.phase==RESULT);
+    battle_step(&b,ok);
+    assert(b.phase==DODGE);
+    b.phase=MENU;
+    battle_step(&b,ok);
+    battle_step(&b,down);
+    assert(b.item==3);
+    b.hp=5;
+    battle_step(&b,ok);
+    assert(b.hp==65 && b.healed==60 && b.inventory==5);
     b.phase=MENU;
     battle_step(&b,ok);
     battle_step(&b,ok);
-    assert(b.inventory==8);
+    assert(b.hp==92 && b.healed==27 && b.inventory==4);
     b.hp=3; b.karma=2; b.phase=MENU;
     battle_step(&b,ok);
-    assert(b.item==3);
+    assert(b.item==2);
     battle_step(&b,ok);
-    assert(!b.inventory && b.hp==92 && b.karma==0 && (b.cues & (1u<<S_HEAL)));
+    assert(!b.inventory && b.hp==92 && b.healed==89 && !b.karma);
     b.phase=MENU;
     battle_step(&b,ok);
+    render(&b,pixels);
     battle_step(&b,ok);
-    assert(b.phase==MENU);
+    assert(b.phase==MENU && b.hp==92);
+    for (unsigned mask=1;mask<16;++mask) {
+        battle_init(&b);
+        b.inventory=mask;
+        b.choice=ITEM;
+        battle_step(&b,ok);
+        for (int i=0;i<4;++i) {
+            assert(b.inventory & (1u<<b.item));
+            render(&b,pixels);
+            battle_step(&b,i%2 ? down : next);
+        }
+        battle_step(&b,ok);
+        assert(b.healed==0 && b.hp==92);
+        assert(b.inventory==(mask & ~(1u<<b.item)));
+    }
 }
 
 static void test_endings(void) {
@@ -294,7 +330,7 @@ static void stress(void) {
     battle_init(&b);
     srand(131);
     for (int i=0;i<100000;++i) {
-        Input in={.dx=rand()%3-1,.dy=rand()%3-1,.move=rand()%3-1,
+        Input in={.dx=rand()%3-1,.dy=rand()%3-1,.move=rand()%3-1,.row=rand()%3-1,
                   .ok=rand()%8==0,.back=rand()%12==0,.jump=rand()%32==0};
         battle_step(&b,in);
         assert(b.hp>=0 && b.hp<=MAX_HP && b.karma>=0 && b.karma<=b.hp);

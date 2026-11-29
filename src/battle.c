@@ -203,10 +203,23 @@ static bool touches_attack(const Battle *b) {
     return false;
 }
 
-static void select_item(Battle *b, int dir) {
-    if (!b->inventory) return;
-    do b->item = (b->item + dir + 4)%4;
-    while (!(b->inventory & (1u << b->item)));
+// После использования оставшиеся предметы сдвигаются в начало списка.
+int item_at(const Battle *b, int slot) {
+    for (int i=0;i<4;++i)
+        if ((b->inventory & (1u<<i)) && slot--==0) return i;
+    return -1;
+}
+
+static void select_item(Battle *b, bool vertical) {
+    for (int slot=0;slot<4;++slot) {
+        if (item_at(b,slot)!=b->item) continue;
+        int target=item_at(b,slot ^ (vertical ? 2 : 1));
+        if (target>=0) {
+            b->item=target;
+            b->cues |= 1u<<S_MOVE;
+        }
+        return;
+    }
 }
 
 static void confirm(Battle *b) {
@@ -217,9 +230,10 @@ static void confirm(Battle *b) {
         enter(b, AIM);
         return;
     case ITEM: {
-        const int heal[] = {23, 36, 52, MAX_HP};
+        const int heal[] = {45,45,MAX_HP,60};
         if (!b->inventory) { enter(b, MENU); return; }
-        b->hp = (int)clamp(b->hp + heal[b->item], 0, MAX_HP);
+        b->healed = (int)clamp(heal[b->item],0,MAX_HP-b->hp);
+        b->hp += b->healed;
         b->karma = b->drain = b->kr_heat = 0;
         b->inventory &= ~(1u << b->item);
         b->cues |= 1u<<S_HEAL;
@@ -237,28 +251,24 @@ void battle_step(Battle *b, Input in) {
     ++b->clock;
     ++b->tick;
     b->cues=0;
+    int move=in.move ? in.move : in.row;
     bool was_touching = b->touching;
     b->touching = false;
     switch (b->phase) {
     case MENU:
-        if (in.move) b->cues |= 1u<<S_MOVE;
+        if (move) b->cues |= 1u<<S_MOVE;
         else if (b->tick<=42 && b->tick%6==1) b->cues |= 1u<<S_TEXT;
-        b->choice = (Command)(((int)b->choice + in.move + 4)%4);
+        b->choice = (Command)(((int)b->choice + move + 4)%4);
         if (in.ok) {
             b->cues |= 1u<<S_OK;
-            b->item = 3;
-            select_item(b, 1);
+            b->item = b->inventory ? item_at(b,0) : 0;
             enter(b, SELECT_ACTION);
         }
         break;
     case SELECT_ACTION:
         if (in.back) { b->cues |= 1u<<S_MOVE; enter(b, MENU); }
         else if (in.ok) { b->cues |= 1u<<S_OK; confirm(b); }
-        else if (b->choice == ITEM && in.move) {
-            int before=b->item;
-            select_item(b, in.move);
-            if (before!=b->item) b->cues |= 1u<<S_MOVE;
-        }
+        else if (b->choice==ITEM && b->inventory && move) select_item(b,!in.move);
         break;
     case AIM:
         b->aim_x = 43 + b->tick * 554 / AIM_TICKS;
@@ -276,6 +286,8 @@ void battle_step(Battle *b, Input in) {
                 if (b->hit) enter(b,WON);
                 else begin_wave(b);
             }
+        } else if (b->choice==ITEM) {
+            if (b->tick>=2*HZ || (b->tick>=24 && in.ok)) begin_wave(b);
         } else {
             if ((b->choice==ACT || b->choice==MERCY) && b->tick<=49 && b->tick%8==1)
                 b->cues |= 1u<<S_SANS;

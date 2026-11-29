@@ -20,7 +20,7 @@ static Input play(const Battle *b, bool demo) {
         in.ok = t==110;
         break;
     case SELECT_ACTION:
-        if (b->choice==ITEM && t==25) in.move=-1;
+        if (b->choice==ITEM && t==38) in.row=1;
         in.ok = t==78;
         break;
     case AIM:
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
             if (audio) fclose(audio);
             fprintf(stderr,"won: %d HP, peak %d objects, %d ticks, %d frames, cues %x\n",b.hp,peak,i+1,frames,cues);
             unsigned expected=((1u<<S_COUNT)-1) & ~((1u<<S_CRACK)|(1u<<S_BREAK));
-            if (demo && (cues!=expected || b.inventory!=7)) return 1;
+            if (demo && (cues!=expected || b.inventory!=11)) return 1;
             return b.hp==MAX_HP && b.turn==WAVE_COUNT ? 0 : 1;
         }
     }
