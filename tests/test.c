@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 
 static uint32_t pixels[WIDTH*HEIGHT];
 static const Input ok={.ok=true}, back={.back=true}, next={.move=1};
@@ -104,6 +105,91 @@ static void test_items(void) {
     }
 }
 
+static void test_health(void) {
+    Health target=health_full(80);
+    Damage d=health_damage(&target,25);
+    assert(d.before==80 && d.after==55 && d.amount==25 && target.hp==55);
+    assert(health_display(d,-1,50)==80);
+    assert(health_display(d,20,50)==70);
+    assert(health_display(d,51,50)==55);
+    assert(health_display(d,0,0)==55);
+    assert(health_damage(&target,-2).amount==0 && target.hp==55);
+    assert(health_damage(&target,0).amount==0 && target.hp==55);
+    d=health_damage(&target,INT_MAX);
+    assert(!target.hp && d.amount==55);
+    assert(health_damage(&target,4).amount==0);
+    target=health_full(INT_MAX);
+    d=health_damage(&target,INT_MAX);
+    assert(health_display(d,100,200)==INT_MAX/2+1);
+}
+
+static void center_attack(Battle *b) {
+    assert(b->phase==MENU && b->choice==FIGHT);
+    battle_step(b,ok);
+    battle_step(b,ok);
+    advance(b,AIM_TICKS/2-1);
+    battle_step(b,ok);
+    assert(b->phase==RESULT && b->aim_x==WIDTH/2);
+}
+
+static void test_custom_battle(void) {
+    Battle b;
+    BattleRules rules={.enemy_hp=40,.attack_power=15,.dodge_turns=0,.hit_window=3};
+    assert(!battle_start(&b,(BattleRules){0}));
+    assert(battle_start(&b,rules));
+    for (int i=0;i<3;++i) {
+        int initial=40-15*i;
+        center_attack(&b);
+        assert(b.hit && b.enemy.hp==initial);
+        advance(&b,IMPACT_TICK);
+        assert(b.last_hit.amount==(i==2 ? 10 : 15));
+        int left=initial-b.last_hit.amount;
+        advance(&b,SWING_TICKS-IMPACT_TICK);
+        assert(b.enemy.hp==left);
+        if (!left) break;
+        assert(b.phase==DODGE);
+        advance(&b,WAVE_TICKS);
+        assert(b.phase==MENU && b.enemy.hp==left);
+    }
+    assert(b.phase==FADING && !b.enemy.hp);
+    advance(&b,FADE_TICKS+31);
+    assert(b.phase==WON);
+    battle_step(&b,ok);
+    assert(b.phase==MENU && b.enemy.hp==40 && b.rules.attack_power==15);
+}
+
+static void test_defeat(void) {
+    Battle b;
+    battle_init(&b);
+    b.turn=WAVE_COUNT;
+    center_attack(&b);
+    advance(&b,IMPACT_TICK-1);
+    assert(b.enemy.hp==999);
+    advance(&b,1);
+    assert(!b.enemy.hp && b.last_hit.amount==999 && b.cues==(1u<<S_HIT));
+    render(&b,pixels);
+    assert(pixels[59*WIDTH+380]==0xff00ff00u);
+    advance(&b,BAR_DELAY+BAR_TICKS/2);
+    render(&b,pixels);
+    assert(pixels[59*WIDTH+262]==0xff00ff00u);
+    assert(pixels[59*WIDTH+380]!=0xff00ff00u);
+    assert(pixels[20*WIDTH+320]==0xff0000ffu);
+    advance(&b,SWING_TICKS-b.tick);
+    assert(b.phase==FADING);
+    render(&b,pixels);
+    assert(pixels[59*WIDTH+262]==0xff999999u);
+    assert(pixels[96*WIDTH+320]==0xffffffffu);
+    advance(&b,FADE_TICKS/2);
+    render(&b,pixels);
+    assert(pixels[96*WIDTH+320]==0xff808080u);
+    advance(&b,FADE_TICKS-FADE_TICKS/2);
+    render(&b,pixels);
+    assert(b.phase==WON && !b.enemy.hp && pixels[96*WIDTH+320]==0xff000000u);
+    advance(&b,31);
+    battle_step(&b,ok);
+    assert(b.enemy.hp==999 && b.phase==MENU && !b.last_hit.amount);
+}
+
 static void test_endings(void) {
     Battle b;
     battle_init(&b);
@@ -117,7 +203,9 @@ static void test_endings(void) {
     b.choice=MERCY;
     battle_step(&b,ok);
     battle_step(&b,ok);
-    assert(b.phase==WON);
+    assert(b.phase==WON && b.enemy.hp==999);
+    render(&b,pixels);
+    assert(pixels[96*WIDTH+320]==0xffffffffu);
     advance(&b,40);
     battle_step(&b,ok);
     assert(b.phase==MENU && b.turn==0);
@@ -312,6 +400,7 @@ static void test_swing(void) {
     b.tick=83;
     battle_step(&b,ok);
     assert(b.miss && b.cues==(1u<<S_SWING));
+    assert(b.enemy.hp==b.enemy.max_hp && !b.last_hit.amount);
     assert(head_center(&b)==320);
     advance(&b,25);
     assert(head_center(&b)<225);
@@ -334,6 +423,7 @@ static void stress(void) {
                   .ok=rand()%8==0,.back=rand()%12==0,.jump=rand()%32==0};
         battle_step(&b,in);
         assert(b.hp>=0 && b.hp<=MAX_HP && b.karma>=0 && b.karma<=b.hp);
+        assert(b.enemy.hp>=0 && b.enemy.hp<=b.enemy.max_hp);
         assert(b.pool.count>=0 && b.pool.count<CAPACITY);
         if (b.phase==DODGE) {
             assert(b.x>=LEFT+8 && b.x<=RIGHT-8);
@@ -359,6 +449,9 @@ int main(void) {
 #endif
     test_menu();
     test_items();
+    test_health();
+    test_custom_battle();
+    test_defeat();
     test_endings();
     test_hurt_audio();
     test_collision();

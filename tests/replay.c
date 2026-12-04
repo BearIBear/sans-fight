@@ -106,7 +106,8 @@ int main(int argc, char **argv) {
             fprintf(stderr,"won: %d HP, peak %d objects, %d ticks, %d frames, cues %x\n",b.hp,peak,i+1,frames,cues);
             unsigned expected=((1u<<S_COUNT)-1) & ~((1u<<S_CRACK)|(1u<<S_BREAK));
             if (demo && (cues!=expected || b.inventory!=11)) return 1;
-            return b.hp==MAX_HP && b.turn==WAVE_COUNT ? 0 : 1;
+            return b.hp==MAX_HP && b.turn==WAVE_COUNT && !b.enemy.hp &&
+                   b.last_hit.amount==b.rules.attack_power ? 0 : 1;
         }
     }
     return 1;

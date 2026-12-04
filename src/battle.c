@@ -8,8 +8,22 @@ static void enter(Battle *b, Phase phase) {
     b->tick = 0;
 }
 
+bool battle_start(Battle *b, BattleRules rules) {
+    if (rules.enemy_hp<=0 || rules.attack_power<=0 ||
+        rules.dodge_turns<0 || rules.hit_window<0) return false;
+    *b=(Battle){
+        .rules=rules, .enemy=health_full(rules.enemy_hp),
+        .hp=MAX_HP, .inventory=15, .blue=true
+    };
+    return true;
+}
+
 void battle_init(Battle *b) {
-    *b = (Battle){ .hp = MAX_HP, .inventory = 15, .blue = true };
+    const BattleRules sans={
+        .enemy_hp=999, .attack_power=999,
+        .dodge_turns=WAVE_COUNT, .hit_window=29
+    };
+    battle_start(b,sans);
 }
 
 static float clamp(float x, float lo, float hi) {
@@ -223,7 +237,8 @@ static void select_item(Battle *b, bool vertical) {
 }
 
 static void confirm(Battle *b) {
-    b->miss = false;
+    b->miss=b->hit=false;
+    b->last_hit=(Damage){0};
     switch (b->choice) {
     case FIGHT:
         b->aim_x = 43;
@@ -240,7 +255,7 @@ static void confirm(Battle *b) {
         break;
     }
     case MERCY:
-        if (b->turn >= WAVE_COUNT) { enter(b, WON); return; }
+        if (b->turn >= b->rules.dodge_turns) { enter(b, WON); return; }
         break;
     case ACT: break;
     }
@@ -273,7 +288,8 @@ void battle_step(Battle *b, Input in) {
     case AIM:
         b->aim_x = 43 + b->tick * 554 / AIM_TICKS;
         if (in.ok || b->tick >= AIM_TICKS) {
-            b->hit = abs(b->aim_x-320) <= 29 && b->turn>=WAVE_COUNT;
+            b->hit = abs(b->aim_x-WIDTH/2)<=b->rules.hit_window &&
+                     b->turn>=b->rules.dodge_turns;
             b->miss = !b->hit;
             b->cues |= 1u<<S_SWING;
             enter(b, RESULT);
@@ -281,9 +297,12 @@ void battle_step(Battle *b, Input in) {
         break;
     case RESULT:
         if (b->choice==FIGHT) {
-            if (b->hit && b->tick==21) b->cues |= 1u<<S_HIT;
+            if (b->hit && b->tick==IMPACT_TICK) {
+                b->last_hit=health_damage(&b->enemy,b->rules.attack_power);
+                b->cues |= 1u<<S_HIT;
+            }
             if (b->tick>=SWING_TICKS) {
-                if (b->hit) enter(b,WON);
+                if (!b->enemy.hp) enter(b,FADING);
                 else begin_wave(b);
             }
         } else if (b->choice==ITEM) {
@@ -308,14 +327,17 @@ void battle_step(Battle *b, Input in) {
             enter(b, MENU);
         }
         break;
+    case FADING:
+        if (b->tick>=FADE_TICKS) enter(b,WON);
+        break;
     case DEAD:
         if (b->tick==45) b->cues |= 1u<<S_BREAK;
-        if (in.ok && b->tick>60) battle_init(b);
+        if (in.ok && b->tick>60) battle_start(b,b->rules);
         break;
     case WON:
-        if (in.ok && b->tick>30) battle_init(b);
+        if (in.ok && b->tick>30) battle_start(b,b->rules);
         break;
     }
     if (b->phase!=DODGE) b->touching = false;
-    if (b->phase!=DEAD && b->phase!=WON) update_karma(b);
+    if (b->phase!=DEAD && b->phase!=WON && b->phase!=FADING) update_karma(b);
 }

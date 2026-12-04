@@ -78,14 +78,23 @@ static int dodge_offset(const Battle *b) {
     return -(int)roundf(104*(ease(t/22)-ease((t-89)/55)));
 }
 
-static void sans(const Battle *b) {
-    float a=(b->clock%276)*(6.2831853f/276);
+static int enemy_opacity(const Battle *b) {
+    if (b->phase==FADING) return (int)roundf(255*(1-ease(b->tick/(float)FADE_TICKS)));
+    if (b->phase==WON && !b->enemy.hp) return 0;
+    return 255;
+}
+
+static void sans(const Battle *b, int opacity) {
+    if (!opacity) return;
+    uint32_t color=BLACK+opacity*0x10101u;
+    unsigned clock=b->phase==FADING ? b->clock-b->tick : b->clock;
+    float a=(clock%276)*(6.2831853f/276);
     int dx=(int)roundf(2*sinf(a));
     int dy=(int)roundf(sinf(2*a));
     int x=dodge_offset(b);
-    mask(body+26,21,266+x,191,2,WHITE);
-    mask(body,25,266+x+dx,139+dy,2,WHITE);
-    mask(face,28,290+x+dx,91+dy,2,WHITE);
+    mask(body+26,21,266+x,191,2,color);
+    mask(body,25,266+x+dx,139+dy,2,color);
+    mask(face,28,290+x+dx,91+dy,2,color);
 }
 
 static void strip(const char *const *sheet, int rows, int offset, int width,
@@ -175,6 +184,50 @@ static void panel_text(const char *text, int x, int y, int scale, uint32_t color
         strip(panel_font,5,offset,5,x,y,scale,color);
         x+=scale==2 ? 13 : 15;
     }
+}
+
+static void health_bar(int center, int y, const Health *target, int shown, int opacity) {
+    const int width=164;
+    int x=center-width/2;
+    int fill=(int)((int64_t)shown*width/target->max_hp);
+    if (shown && !fill) fill=1;
+    rect(x,y,width,18,BLACK+0x10101u*(opacity*3/5));
+    rect(x,y,fill,18,BLACK+((uint32_t)opacity<<8));
+    char value[16];
+    snprintf(value,sizeof value,"%d",shown);
+    int left=center-(34+13*(int)strlen(value))/2;
+    panel_text("HP",left,y+4,2,BLACK);
+    panel_text(value,left+34,y+4,2,BLACK);
+}
+
+static void damage_number(int amount, int center, int age) {
+    if (age<0 || age>=SWING_TICKS-IMPACT_TICK) return;
+    char digits[16];
+    snprintf(digits,sizeof digits,"%d",amount);
+    int width=0;
+    for (int i=0;digits[i];++i) width+=digits[i]=='1' ? 21 : 33;
+    int x=center-(width-4)/2;
+    int y=19-(int)roundf(15*sinf(3.141593f*ease(age/42.f)));
+    int red=(int)roundf(255*(1-ease((age-105)/30.f)));
+    for (int i=0;digits[i];++i) {
+        int n=digits[i]-'0';
+        int w=n==1 ? 21 : 33;
+        strip(damage_digits,32,33*n-(n>1 ? 12 : 0),w,x,y,1,BLACK+(uint32_t)red);
+        x+=w;
+    }
+}
+
+static void enemy_status(const Battle *b, int opacity) {
+    if (!opacity || b->phase==WON) return;
+    bool attacking=b->phase==RESULT && b->choice==FIGHT;
+    if (attacking && b->miss) return;
+    int hp=b->enemy.hp;
+    if (attacking && b->last_hit.amount) {
+        int age=b->tick-IMPACT_TICK;
+        hp=health_display(b->last_hit,age-BAR_DELAY,BAR_TICKS);
+        damage_number(b->last_hit.amount,WIDTH/2,age);
+    }
+    health_bar(WIDTH/2,58,&b->enemy,hp,opacity);
 }
 
 static void hp_number(int n, int x, uint32_t color) {
@@ -351,7 +404,9 @@ static void meal(const Battle *b) {
 void render(const Battle *b, uint32_t *pixels) {
     frame = pixels;
     fill32(frame,BLACK,WIDTH*HEIGHT);
-    sans(b);
+    int opacity=enemy_opacity(b);
+    sans(b,opacity);
+    enemy_status(b,opacity);
     hud(b);
     if (b->phase==DODGE) { arena(b); return; }
     outline(31,251,576,140,5,WHITE);
@@ -359,7 +414,7 @@ void render(const Battle *b, uint32_t *pixels) {
     case MENU:
         letter(L'*',51,270,WHITE);
         label(1+b->turn%WAVE_COUNT,82,270,WHITE,b->tick/6+1);
-        if (b->turn>=WAVE_COUNT) label(12,82,302,GOLD,8);
+        if (b->turn>=b->rules.dodge_turns) label(12,82,302,GOLD,8);
         break;
     case SELECT_ACTION:
         if (b->choice==ITEM) {
@@ -381,6 +436,7 @@ void render(const Battle *b, uint32_t *pixels) {
             label(next+1,82,270,WHITE,8);
         }
         break;
+    case FADING: meter(b->aim_x); break;
     case DEAD: label(13,256,302,RED,8); break;
     case WON: label(14,256,302,GOLD,8); break;
     case DODGE: break;

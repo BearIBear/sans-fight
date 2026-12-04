@@ -148,7 +148,7 @@ int main(void) {
         if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
         if (IsKeyPressed(KEY_R)) {
             restart_audio();
-            battle_init(&game);
+            battle_start(&game,game.rules);
             paused=false;
             elapsed=0;
             pending=(Input){0};
