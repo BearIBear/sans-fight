@@ -236,6 +236,28 @@ static void select_item(Battle *b, bool vertical) {
     }
 }
 
+static void start_meal(Battle *b) {
+    static const wchar_t *names[]={L"снежок",L"снежок",L"пирог",L"стейк"};
+    swprintf(b->meal_text,64,L"* Вы съели %ls.\n* Восстановлено %d HP.",
+             names[b->item],b->healed);
+    b->revealed=1;
+}
+
+static void update_meal(Battle *b, bool ok) {
+    if (b->tick>=MEAL_TICKS) {
+        begin_wave(b);
+        return;
+    }
+    wchar_t next=b->meal_text[b->revealed];
+    if (ok) {
+        if (next) b->revealed=(int)wcslen(b->meal_text);
+        else begin_wave(b);
+    } else if (next && b->tick%MEAL_SPEED==0) {
+        ++b->revealed;
+        if (next!=L' ' && next!=L'\n' && b->revealed%2==0) b->cues |= 1u<<S_TEXT;
+    }
+}
+
 static void confirm(Battle *b) {
     b->miss=b->hit=false;
     b->last_hit=(Damage){0};
@@ -251,6 +273,7 @@ static void confirm(Battle *b) {
         b->hp += b->healed;
         b->karma = b->drain = b->kr_heat = 0;
         b->inventory &= ~(1u << b->item);
+        start_meal(b);
         b->cues |= 1u<<S_HEAL;
         break;
     }
@@ -306,7 +329,7 @@ void battle_step(Battle *b, Input in) {
                 else begin_wave(b);
             }
         } else if (b->choice==ITEM) {
-            if (b->tick>=2*HZ || (b->tick>=24 && in.ok)) begin_wave(b);
+            update_meal(b,in.ok);
         } else {
             if ((b->choice==ACT || b->choice==MERCY) && b->tick<=49 && b->tick%8==1)
                 b->cues |= 1u<<S_SANS;

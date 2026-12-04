@@ -105,6 +105,31 @@ static void test_items(void) {
     }
 }
 
+static void test_meal_text(void) {
+    Battle b;
+    battle_init(&b);
+    b.choice=ITEM;
+    b.hp=77;
+    battle_step(&b,ok);
+    battle_step(&b,ok);
+    assert(b.hp==92 && b.healed==15 && b.revealed==1);
+    assert(!wcscmp(b.meal_text,L"* Вы съели снежок.\n* Восстановлено 15 HP."));
+    render(&b,pixels);
+    assert(pixels[278*WIDTH+84]==0xff000000u);
+    advance(&b,MEAL_SPEED*2);
+    assert(b.revealed==3);
+    render(&b,pixels);
+    assert(pixels[278*WIDTH+84]==0xffffffffu);
+    advance(&b,MEAL_SPEED);
+    assert(b.cues & (1u<<S_TEXT));
+    battle_step(&b,ok);
+    assert(b.phase==RESULT && (int)wcslen(b.meal_text)==b.revealed);
+    render(&b,pixels);
+    assert(pixels[310*WIDTH+84]==0xffffffffu);
+    battle_step(&b,ok);
+    assert(b.phase==DODGE && b.inventory==14 && b.hp==92);
+}
+
 static void test_health(void) {
     Health target=health_full(80);
     Damage d=health_damage(&target,25);
@@ -449,6 +474,7 @@ int main(void) {
 #endif
     test_menu();
     test_items();
+    test_meal_text();
     test_health();
     test_custom_battle();
     test_defeat();

@@ -392,13 +392,16 @@ static void items(const Battle *b) {
 }
 
 static void meal(const Battle *b) {
-    static const wchar_t *names[]={L"снежок.",L"снежок.",L"пирог.",L"стейк."};
-    wchar_t result[32];
-    swprintf(result,32,L"Восстановлено %d HP.",b->healed);
-    line(L"* Вы съели ",51,270,WHITE);
-    line(names[b->item],51+11*16,270,WHITE);
-    line(L"* ",51,302,WHITE);
-    line(result,83,302,WHITE);
+    int x=51, y=270;
+    for (int i=0;i<b->revealed && b->meal_text[i];++i) {
+        if (b->meal_text[i]==L'\n') {
+            x=51;
+            y+=32;
+        } else {
+            letter(b->meal_text[i],x,y,WHITE);
+            x+=16;
+        }
+    }
 }
 
 void render(const Battle *b, uint32_t *pixels) {

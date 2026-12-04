@@ -11,6 +11,7 @@ enum {
     MAX_HP = 92, CAPACITY = 96, WAVE_COUNT = 5,
     AIM_TICKS = 168, WAVE_TICKS = 840, SWING_TICKS = 156, SHOT_TICKS = 280,
     IMPACT_TICK = 21, BAR_DELAY = 12, BAR_TICKS = 72, FADE_TICKS = 132,
+    MEAL_SPEED = 3, MEAL_TICKS = 2*HZ,
     CHARGE_TICKS = 90, FIRE_TICKS = 72, BEAM_PEAK = 18,
     KR_FADE = HZ/2, KR_FAST = 10, KR_SLOW = 2
 };
@@ -39,6 +40,8 @@ typedef struct {
     BattleRules rules;
     Health enemy;
     Damage last_hit;
+    wchar_t meal_text[64];
+    int revealed;
     Phase phase;
     int tick, turn, wave, item, hp, healed, karma, cooldown, drain;
     unsigned clock, inventory, cues;
