@@ -186,18 +186,13 @@ static void panel_text(const char *text, int x, int y, int scale, uint32_t color
     }
 }
 
-static void health_bar(int center, int y, const Health *target, int shown, int opacity) {
-    const int width=164;
+static void health_bar(int center, int y, const Health *target, int shown) {
+    const int width=164, height=12;
     int x=center-width/2;
     int fill=(int)((int64_t)shown*width/target->max_hp);
     if (shown && !fill) fill=1;
-    rect(x,y,width,18,BLACK+0x10101u*(opacity*3/5));
-    rect(x,y,fill,18,BLACK+((uint32_t)opacity<<8));
-    char value[16];
-    snprintf(value,sizeof value,"%d",shown);
-    int left=center-(34+13*(int)strlen(value))/2;
-    panel_text("HP",left,y+4,2,BLACK);
-    panel_text(value,left+34,y+4,2,BLACK);
+    rect(x,y,width,height,RED);
+    rect(x,y,fill,height,RGB(0,255,0));
 }
 
 static void damage_number(int amount, int center, int age) {
@@ -215,19 +210,6 @@ static void damage_number(int amount, int center, int age) {
         strip(damage_digits,32,33*n-(n>1 ? 12 : 0),w,x,y,1,BLACK+(uint32_t)red);
         x+=w;
     }
-}
-
-static void enemy_status(const Battle *b, int opacity) {
-    if (!opacity || b->phase==WON) return;
-    bool attacking=b->phase==RESULT && b->choice==FIGHT;
-    if (attacking && b->miss) return;
-    int hp=b->enemy.hp;
-    if (attacking && b->last_hit.amount) {
-        int age=b->tick-IMPACT_TICK;
-        hp=health_display(b->last_hit,age-BAR_DELAY,BAR_TICKS);
-        damage_number(b->last_hit.amount,WIDTH/2,age);
-    }
-    health_bar(WIDTH/2,58,&b->enemy,hp,opacity);
 }
 
 static void hp_number(int n, int x, uint32_t color) {
@@ -371,6 +353,12 @@ static void strike(const Battle *b) {
             rect(x-w,y,2*w,2,RED);
         }
     }
+    if (b->last_hit.amount>0 && t>=IMPACT_TICK) {
+        int age=t-IMPACT_TICK;
+        int shown=health_display(b->last_hit,age-BAR_DELAY,BAR_TICKS);
+        health_bar(WIDTH/2,60,&b->enemy,shown);
+        damage_number(b->last_hit.amount,WIDTH/2,age);
+    }
     if (b->miss && t>=19 && t<130) {
         int age=t-19;
         int y=9+(int)(46*ease(age/54.f));
@@ -407,9 +395,7 @@ static void meal(const Battle *b) {
 void render(const Battle *b, uint32_t *pixels) {
     frame = pixels;
     fill32(frame,BLACK,WIDTH*HEIGHT);
-    int opacity=enemy_opacity(b);
-    sans(b,opacity);
-    enemy_status(b,opacity);
+    sans(b,enemy_opacity(b));
     hud(b);
     if (b->phase==DODGE) { arena(b); return; }
     outline(31,251,576,140,5,WHITE);

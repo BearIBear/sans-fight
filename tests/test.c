@@ -148,10 +148,22 @@ static void test_health(void) {
     assert(health_display(d,100,200)==INT_MAX/2+1);
 }
 
+// Отрицательная ширина означает, что полосы на экране нет.
+static void check_bar(const Battle *b, int green) {
+    render(b,pixels);
+    for (int y=60;y<72;++y) for (int x=0;x<164;++x) {
+        uint32_t color=green<0 ? 0xff000000u : x<green ? 0xff00ff00u : 0xff0000ffu;
+        assert(pixels[y*WIDTH+238+x]==color);
+    }
+}
+
 static void center_attack(Battle *b) {
     assert(b->phase==MENU && b->choice==FIGHT);
+    check_bar(b,-1);
     battle_step(b,ok);
+    check_bar(b,-1);
     battle_step(b,ok);
+    check_bar(b,-1);
     advance(b,AIM_TICKS/2-1);
     battle_step(b,ok);
     assert(b->phase==RESULT && b->aim_x==WIDTH/2);
@@ -169,10 +181,14 @@ static void test_custom_battle(void) {
         advance(&b,IMPACT_TICK);
         assert(b.last_hit.amount==(i==2 ? 10 : 15));
         int left=initial-b.last_hit.amount;
-        advance(&b,SWING_TICKS-IMPACT_TICK);
+        check_bar(&b,164*initial/40);
+        advance(&b,BAR_DELAY+BAR_TICKS);
+        check_bar(&b,164*left/40);
+        advance(&b,SWING_TICKS-b.tick);
         assert(b.enemy.hp==left);
+        check_bar(&b,-1);
         if (!left) break;
-        assert(b.phase==DODGE);
+        assert(b.phase==DODGE && !(b.cues & (1u<<S_VAPORIZE)));
         advance(&b,WAVE_TICKS);
         assert(b.phase==MENU && b.enemy.hp==left);
     }
@@ -190,24 +206,29 @@ static void test_defeat(void) {
     center_attack(&b);
     advance(&b,IMPACT_TICK-1);
     assert(b.enemy.hp==999);
+    check_bar(&b,-1);
     advance(&b,1);
     assert(!b.enemy.hp && b.last_hit.amount==999 && b.cues==(1u<<S_HIT));
-    render(&b,pixels);
-    assert(pixels[59*WIDTH+380]==0xff00ff00u);
+    check_bar(&b,164);
     advance(&b,BAR_DELAY+BAR_TICKS/2);
-    render(&b,pixels);
-    assert(pixels[59*WIDTH+262]==0xff00ff00u);
-    assert(pixels[59*WIDTH+380]!=0xff00ff00u);
+    check_bar(&b,82);
     assert(pixels[20*WIDTH+320]==0xff0000ffu);
+    advance(&b,BAR_TICKS/2);
+    check_bar(&b,0);
     advance(&b,SWING_TICKS-b.tick);
-    assert(b.phase==FADING);
-    render(&b,pixels);
-    assert(pixels[59*WIDTH+262]==0xff999999u);
+    assert(b.phase==FADING && b.cues==(1u<<S_VAPORIZE));
+    check_bar(&b,-1);
     assert(pixels[96*WIDTH+320]==0xffffffffu);
-    advance(&b,FADE_TICKS/2);
+    for (int i=0;i<FADE_TICKS/2;++i) {
+        advance(&b,1);
+        assert(!(b.cues & (1u<<S_VAPORIZE)));
+    }
     render(&b,pixels);
     assert(pixels[96*WIDTH+320]==0xff808080u);
-    advance(&b,FADE_TICKS-FADE_TICKS/2);
+    while (b.phase==FADING && b.tick<FADE_TICKS) {
+        advance(&b,1);
+        assert(!(b.cues & (1u<<S_VAPORIZE)));
+    }
     render(&b,pixels);
     assert(b.phase==WON && !b.enemy.hp && pixels[96*WIDTH+320]==0xff000000u);
     advance(&b,31);
@@ -220,7 +241,10 @@ static void test_endings(void) {
     battle_init(&b);
     b.phase=RESULT;
     b.hp=1;
-    advance(&b,SWING_TICKS+WAVE_TICKS);
+    for (int i=0;i<SWING_TICKS+WAVE_TICKS;++i) {
+        advance(&b,1);
+        assert(!(b.cues & (1u<<S_VAPORIZE)));
+    }
     assert(b.phase==DEAD && b.hp==0);
     battle_step(&b,ok);
     assert(b.phase==MENU && b.hp==MAX_HP);
@@ -229,6 +253,8 @@ static void test_endings(void) {
     battle_step(&b,ok);
     battle_step(&b,ok);
     assert(b.phase==WON && b.enemy.hp==999);
+    assert(!(b.cues & (1u<<S_VAPORIZE)));
+    check_bar(&b,-1);
     render(&b,pixels);
     assert(pixels[96*WIDTH+320]==0xffffffffu);
     advance(&b,40);
@@ -429,6 +455,7 @@ static void test_swing(void) {
     assert(head_center(&b)==320);
     advance(&b,25);
     assert(head_center(&b)<225);
+    check_bar(&b,-1);
     advance(&b,50);
     head_center(&b);
     uint32_t bright=pixels[55*WIDTH+262];
