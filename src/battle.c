@@ -325,8 +325,10 @@ void battle_step(Battle *b, Input in) {
                 b->cues |= 1u<<S_HIT;
             }
             if (b->tick>=SWING_TICKS) {
-                if (!b->enemy.hp) enter(b,FADING);
-                else begin_wave(b);
+                if (!b->enemy.hp) {
+                    b->cues |= 1u<<S_VAPORIZE;
+                    enter(b,FADING);
+                } else begin_wave(b);
             }
         } else if (b->choice==ITEM) {
             update_meal(b,in.ok);

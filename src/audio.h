@@ -6,7 +6,7 @@
 enum { SAMPLE_RATE=24000 };
 typedef enum {
     S_MOVE, S_OK, S_SWING, S_HIT, S_HEAL, S_HURT, S_SANS, S_BLASTER,
-    S_CRACK, S_BREAK, S_TEXT, S_COUNT
+    S_CRACK, S_BREAK, S_TEXT, S_VAPORIZE, S_COUNT
 } Cue;
 typedef struct {
     const int16_t *samples;

@@ -13,7 +13,8 @@ const Clip clips[S_COUNT] = {
     [S_BLASTER]= SAMPLE(7,0.65f),
     [S_CRACK]  = SAMPLE(10,0.90f),
     [S_BREAK]  = SAMPLE(11,0.83f),
-    [S_TEXT]   = SAMPLE(12,1.00f)
+    [S_TEXT]   = SAMPLE(12,1.00f),
+    [S_VAPORIZE] = SAMPLE(13,1.00f)
 };
 
 // Границы подобраны по форме волны snd_hurt1 при 24 кГц.
