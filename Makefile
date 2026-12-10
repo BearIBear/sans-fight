@@ -35,6 +35,7 @@ test: build/replay
 	./build/tests
 	./build/replay
 	./build/replay --demo
+	./build/replay --spare
 
 test-asm: build/fill.o
 	$(CC) $(FLAGS) -DUSE_ASM $(CORE) tests/test.c $< -lm -o build/tests_asm
@@ -42,8 +43,9 @@ test-asm: build/fill.o
 	$(CC) $(FLAGS) -DUSE_ASM $(CORE) tests/replay.c $< -lm -o build/replay_asm
 	./build/replay_asm
 
+ENDING ?= --spare
 video: build/replay
-	./build/replay --video build/audio.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -threads 5 build/frames.mp4
+	./build/replay --video build/audio.raw $(ENDING) | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgba -s 640x480 -framerate 30 -i - -vf scale=1280:960:flags=neighbor -pix_fmt yuv420p -c:v libx264 -preset fast -crf 13 -threads 5 build/frames.mp4
 	ffmpeg -loglevel error -y -i build/frames.mp4 -f s16le -ar 24000 -ac 1 -i build/audio.raw -stream_loop -1 -i assets/megalovania.ogg -filter_complex "[1:a]aresample=48000,pan=stereo|c0=c0|c1=c0[sfx];[2:a]volume=0.30[bg];[sfx][bg]amix=inputs=2:duration=first:normalize=0[out]" -map 0:v -map "[out]" -c:v copy -c:a aac -b:a 192k -movflags +faststart build/SansBattle.mp4
 
 clean:
