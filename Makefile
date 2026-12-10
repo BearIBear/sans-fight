@@ -3,8 +3,8 @@ WINCC ?= x86_64-w64-mingw32-gcc
 NASM ?= nasm
 FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
 WINDOW = src/main.c src/music.S
-CORE = src/health.c src/battle.c src/render.c src/audio.c
-DEPS = src/health.h src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
+CORE = src/dialogue.c src/health.c src/battle.c src/render.c src/audio.c
+DEPS = src/dialogue.h assets/dialogue.h src/health.h src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
 
 .PHONY: windows linux test test-asm video clean

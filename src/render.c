@@ -2,7 +2,7 @@
 #include "../assets/sprites.h"
 #include "../assets/hud.h"
 #include "../assets/fonts.h"
-#include <wchar.h>
+#include "../assets/dialogue.h"
 #include <stdio.h>
 #include <math.h>
 #include <stddef.h>
@@ -87,14 +87,20 @@ static int enemy_opacity(const Battle *b) {
 static void sans(const Battle *b, int opacity) {
     if (!opacity) return;
     uint32_t color=BLACK+opacity*0x10101u;
-    unsigned clock=b->phase==FADING ? b->clock-b->tick : b->clock;
+    unsigned clock=(b->phase==FADING || b->phase==WON) ? b->clock-b->tick : b->clock;
     float a=(clock%276)*(6.2831853f/276);
     int dx=(int)roundf(2*sinf(a));
     int dy=(int)roundf(sinf(2*a));
     int x=dodge_offset(b);
     mask(body+26,21,266+x,191,2,color);
-    mask(body,25,266+x+dx,139+dy,2,color);
-    mask(face,28,290+x+dx,91+dy,2,color);
+    static const char *const *const faces[]={
+        [NORMAL]=face, [SIDE]=side_face, [CLOSED]=closed_face, [DARK]=dark_face,
+        [WINK_LEFT]=wink_face, [WORRIED]=worried_face, [LOOK_LEFT]=left_face
+    };
+    const Speech *line=b->phase==TALK ? speech_at(b->turn,b->page) : NULL;
+    if (line && line->arms_out) mask(open_arms,25,248+x+dx,139+dy,2,color);
+    else mask(body,25,266+x+dx,139+dy,2,color);
+    mask(faces[line ? line->face : NORMAL],28,290+x+dx,91+dy,2,color);
 }
 
 static void strip(const char *const *sheet, int rows, int offset, int width,
@@ -103,76 +109,72 @@ static void strip(const char *const *sheet, int rows, int offset, int width,
         if (sheet[i][offset+j]=='#') rect(x+j*scale,y+i*scale,scale,scale,color);
 }
 
-// У совпадающих русских и латинских букв одна маска.
-static void letter(wchar_t ch, int x, int y, uint32_t color) {
-    static const wchar_t alphabet[]=L"ТЕКСТ_0123456789*+АОРН";
-    const wchar_t *pos=wcschr(alphabet,ch);
-    if (pos) {
-        int index=(int)(pos-alphabet);
-        int offset=7*index-(index>=6 && index<=16 ? 2 : 0);
-        int width=ch==L'_'?5:ch==L'*'?9:7;
-        strip(dialog_font,16,offset,width,x,y,2,color);
-        return;
-    }
-    static const wchar_t shared[]=L"Ваесор.PH";
-    pos=wcschr(shared,ch);
-    if (pos) {
-        int i=(int)(pos-shared);
-        strip(item_font,16,7*i-(i>6 ? 4 : 0),i==6 ? 3 : 7,x,y,2,color);
-        return;
-    }
-    static const wchar_t ru[]=L"ПИГнжктигйыълвпд";
-    static const unsigned char extra[][10]={
-        {63,51,51,51,51,51,51,51,51},
-        {51,51,55,55,63,59,59,51,51},
-        {63,48,48,48,48,48,48,48,48},
-        {0,0,51,51,51,63,51,51,51},
-        {0,0,45,45,30,12,30,45,45},
-        {0,0,51,51,54,60,54,51,51},
-        {0,0,63,12,12,12,12,12,12},
-        {0,0,51,51,55,63,59,51,51},
-        {0,0,63,48,48,48,48,48,48},
-        {30,0,51,51,55,63,59,51,51},
-        {0,0,49,49,49,61,53,53,61},
-        {0,0,56,24,24,30,27,27,30},
-        {0,0,31,27,27,27,27,27,51},
-        {0,0,62,51,51,62,51,51,62},
-        {0,0,63,51,51,51,51,51,51},
-        {0,0,30,22,22,22,22,38,63,33}
-    };
-    pos=wcschr(ru,ch);
-    if (!pos) return;
-    for (int i=0;i<10;++i) for (int j=0;j<6;++j)
-        if (extra[pos-ru][i] & (32>>j)) rect(x+2*j,y+8+2*i,2,2,color);
+static int glyph(char c) {
+    return (c>=32 && c<=126 ? c : '?')-32;
 }
 
-static void line(const wchar_t *s, int x, int y, uint32_t color) {
-    while (*s) { letter(*s++,x,y,color); x+=16; }
+static void text(const char *s, int x, int y, int count, uint32_t color) {
+    int start=x;
+    for (int i=0;s[i] && i<count;++i) {
+        if (s[i]=='\n') { x=start; y+=32; continue; }
+        int j=glyph(s[i]);
+        int w=maintext_offset[j+1]-maintext_offset[j];
+        strip(maintext,16,maintext_offset[j],w,x,y,2,color);
+        x+=16;
+    }
 }
 
-static void label(int id, int x, int y, uint32_t color, int count) {
-    wchar_t s[16];
-    swprintf(s,16,L"ТЕКСТ_%d",id);
-    for (int i=0;i<count && s[i];++i) letter(s[i],x+16*i,y,color);
+static void line(const char *s, int x, int y, uint32_t color) {
+    text(s,x,y,(int)strlen(s),color);
 }
 
-static void speech(int n, int tick) {
-    const int inset[16]={12,9,7,6,5,4,3,2,2,1,1,1,0,0,0,0};
-    for (int i=0;i<100;++i) {
-        int edge=i<16 ? inset[i] : i>=84 ? inset[99-i] : 0;
-        rect(412+edge,109+i,208-2*edge,1,WHITE);
-    }
-    for (int i=0;i<25;++i) {
-        int half=(i*8+9)/25;
-        rect(387+i,143-half,1,2*half+1,WHITE);
-    }
-    const int offsets[]={0,9,17,25,33,42,51+n*8};
-    int x=420;
-    for (int i=0;i<7 && 8*i<=tick;++i) {
-        int w=i==6?8:i==5?9:offsets[i+1]-offsets[i];
-        strip(comic_font,19,offsets[i],w,x,119,1,BLACK);
+static int comic_width(char c) {
+    int j=glyph(c);
+    return comicsans_offset[j+1]-comicsans_offset[j];
+}
+
+// Считаем переносы по всей реплике, чтобы при печати слова не прыгали.
+static int layout_speech(const char *s, int top, int count) {
+    int x=0, row=0;
+    for (int i=0;s[i];++i) {
+        if (s[i]=='\n') { ++row; x=0; continue; }
+        if (s[i]==' ') {
+            if (x) x+=7;
+            continue;
+        }
+        if (i==0 || s[i-1]==' ') {
+            int word=0;
+            for (int j=i;s[j] && s[j]!=' ' && s[j]!='\n';++j) word+=comic_width(s[j])+2;
+            if (x && x+word>188) { ++row; x=0; }
+        }
+        int w=comic_width(s[i]);
+        if (x+w>188) { ++row; x=0; }
+        if (i<count)
+            strip(comicsans,19,comicsans_offset[glyph(s[i])],w,422+x,top+row*20,1,BLACK);
         x+=w+2;
     }
+    return row+1;
+}
+
+static void speech(const Battle *b) {
+    const Speech *page=speech_at(b->turn,b->page);
+    if (!page) return;
+    int rows=layout_speech(page->text,0,0);
+    int h=rows>3 ? rows*20+30 : 100;
+    int y=159-h/2;
+    const int inset[16]={12,9,7,6,5,4,3,2,2,1,1,1,0,0,0,0};
+    for (int i=0;i<h;++i) {
+        int edge=i<16 ? inset[i] : i>=h-16 ? inset[h-1-i] : 0;
+        rect(412+edge,y+i,208-2*edge,1,WHITE);
+    }
+    int length=page->arms_out ? 16 : 25;
+    for (int i=0;i<length;++i) {
+        int half=(i*8+9)/length;
+        rect(412-length+i,143-half,1,2*half+1,WHITE);
+    }
+    layout_speech(page->text,y+10,b->revealed);
+    if (!page->text[b->revealed])
+        for (int i=0;i<5;++i) rect(592+i,y+h-14+i,10-2*i,1,BLACK);
 }
 
 static void panel_text(const char *text, int x, int y, int scale, uint32_t color) {
@@ -235,6 +237,7 @@ static void hud(const Battle *b) {
         int x=xs[i];
         bool selected=b->phase==MENU && (int)b->choice==i;
         c=selected?RGB(255,255,0):ORANGE;
+        if (final_choice(b) && (i==ACT || i==ITEM)) c=RGB(83,68,58);
         outline(x,433,110,42,2,c);
         int start=selected ? 29 : 4;
         for (int k=6;k<=34;++k)
@@ -368,28 +371,21 @@ static void strike(const Battle *b) {
 }
 
 static void items(const Battle *b) {
-    static const wchar_t *names[]={L"Снежок",L"Снежок",L"Пирог",L"Стейк"};
     for (int slot=0;slot<4;++slot) {
         int id=item_at(b,slot);
         if (id<0) break;
         int x=99+240*(slot%2), y=270+32*(slot/2);
         if (b->item==id) soul(x-28,y+17,b->blue);
-        letter(L'*',x,y,WHITE);
-        line(names[id],x+32,y,WHITE);
+        line("*",x,y,WHITE);
+        line(food_names[id],x+32,y,WHITE);
     }
 }
 
-static void meal(const Battle *b) {
-    int x=51, y=270;
-    for (int i=0;i<b->revealed && b->meal_text[i];++i) {
-        if (b->meal_text[i]==L'\n') {
-            x=51;
-            y+=32;
-        } else {
-            letter(b->meal_text[i],x,y,WHITE);
-            x+=16;
-        }
-    }
+static void option(const Battle *b, const char *name) {
+    soul(71,287,b->blue);
+    uint32_t color=final_choice(b) && b->choice==MERCY ? GOLD : WHITE;
+    line("*",99,270,color);
+    line(name,131,270,color);
 }
 
 void render(const Battle *b, uint32_t *pixels) {
@@ -401,33 +397,24 @@ void render(const Battle *b, uint32_t *pixels) {
     outline(31,251,576,140,5,WHITE);
     switch (b->phase) {
     case MENU:
-        letter(L'*',51,270,WHITE);
-        label(1+b->turn%WAVE_COUNT,82,270,WHITE,b->tick/6+1);
-        if (b->turn>=b->rules.dodge_turns) label(12,82,302,GOLD,8);
+        text(menu_text(b->turn,final_choice(b)),51,270,b->revealed,WHITE);
         break;
     case SELECT_ACTION:
         if (b->choice==ITEM) {
             if (b->inventory) items(b);
-            else line(L"* Нет еды.",51,270,WHITE);
-        } else {
-            soul(59,287,b->blue);
-            label(b->choice==MERCY?11:5+b->choice,82,270,WHITE,8);
-        }
+            else line("* You have no items left.",51,270,WHITE);
+        } else option(b,b->choice==MERCY ? "Spare" : "Sans");
         break;
+    case ACT_LIST: option(b,"Check"); break;
     case AIM: meter(b->aim_x); break;
     case RESULT:
         if (b->choice==FIGHT) strike(b);
-        else if (b->choice==ITEM) meal(b);
-        else {
-            int next=b->turn%WAVE_COUNT;
-            speech(b->choice==ACT?6:9,b->tick);
-            soul(59,287,next==0 || next==2);
-            label(next+1,82,270,WHITE,8);
-        }
+        else text(b->message,51,270,b->revealed,WHITE);
         break;
+    case TALK: speech(b); break;
     case FADING: meter(b->aim_x); break;
-    case DEAD: label(13,256,302,RED,8); break;
-    case WON: label(14,256,302,GOLD,8); break;
+    case DEAD: line("GAME OVER",248,304,RED); break;
+    case WON: line("You won!",256,304,GOLD); break;
     case DODGE: break;
     }
 }

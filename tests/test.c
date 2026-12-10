@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <limits.h>
 
 static uint32_t pixels[WIDTH*HEIGHT];
@@ -10,6 +11,38 @@ static const Input ok={.ok=true}, back={.back=true}, next={.move=1};
 
 static void advance(Battle *b, int steps) {
     for (int i=0;i<steps;++i) battle_step(b,(Input){0});
+}
+
+static void read_group(Battle *b) {
+    const int pages[]={6,3,2,1,3};
+    int turn=b->turn;
+    for (int i=0;i<pages[turn];++i) {
+        const Speech *line=speech_at(turn,i);
+        assert(line && b->phase==TALK && b->page==i && !b->revealed);
+        advance(b,1);
+        assert(b->cues & (1u<<S_SANS));
+        battle_step(b,back);
+        assert(b->revealed==(int)strlen(line->text));
+        render(b,pixels);
+        battle_step(b,ok);
+    }
+    assert(!speech_at(turn,pages[turn]));
+    assert(b->phase==DODGE && b->turn==turn && b->wave==turn);
+}
+
+static void test_dialogues(void) {
+    assert(!speech_at(-1,0) && !speech_at(0,-1) && !speech_at(5,0));
+    for (int i=0;i<SPEECH_COUNT;++i) {
+        Battle b;
+        battle_init(&b);
+        b.turn=i;
+        battle_step(&b,ok);
+        battle_step(&b,ok);
+        advance(&b,83);
+        battle_step(&b,ok);
+        advance(&b,SWING_TICKS);
+        read_group(&b);
+    }
 }
 
 static void test_menu(void) {
@@ -28,14 +61,31 @@ static void test_menu(void) {
     advance(&b,AIM_TICKS);
     assert(b.phase==RESULT && b.miss);
     advance(&b,SWING_TICKS);
+    read_group(&b);
     assert(b.phase==DODGE && b.blue);
     advance(&b,WAVE_TICKS);
     assert(b.hp<MAX_HP && b.hp>0 && b.turn==1 && b.phase==MENU);
     b.choice=ACT;
     battle_step(&b,ok);
     battle_step(&b,ok);
-    advance(&b,SWING_TICKS);
-    assert(!b.blue && b.phase==DODGE);
+    assert(b.phase==ACT_LIST);
+    battle_step(&b,back);
+    assert(b.phase==SELECT_ACTION);
+    battle_step(&b,ok);
+    battle_step(&b,ok);
+    assert(b.phase==RESULT && !strcmp(b.message,"* Sans - 1 ATK 1 DEF\n  The easiest enemy."));
+    battle_step(&b,ok);
+    assert(b.phase==RESULT);
+    battle_step(&b,ok);
+    assert(!b.blue && b.phase==DODGE && b.wave==FILLER);
+    advance(&b,FILLER_TICKS);
+    assert(b.phase==MENU && b.turn==1);
+    b.choice=MERCY;
+    battle_step(&b,ok);
+    battle_step(&b,ok);
+    assert(b.phase==DODGE && b.wave==FILLER && !(b.cues & (1u<<S_SPARE)));
+    advance(&b,FILLER_TICKS);
+    assert(b.phase==MENU && b.turn==1);
 }
 
 static void test_items(void) {
@@ -113,21 +163,22 @@ static void test_meal_text(void) {
     battle_step(&b,ok);
     battle_step(&b,ok);
     assert(b.hp==92 && b.healed==15 && b.revealed==1);
-    assert(!wcscmp(b.meal_text,L"* Вы съели снежок.\n* Восстановлено 15 HP."));
+    assert(!strcmp(b.message,"* You ate the SnowPiece.\n* You recovered 15 HP."));
     render(&b,pixels);
     assert(pixels[278*WIDTH+84]==0xff000000u);
-    advance(&b,MEAL_SPEED*2);
+    advance(&b,MEAL_SPEED+1);
+    assert(b.cues & (1u<<S_TEXT));
     assert(b.revealed==3);
     render(&b,pixels);
     assert(pixels[278*WIDTH+84]==0xffffffffu);
     advance(&b,MEAL_SPEED);
-    assert(b.cues & (1u<<S_TEXT));
+    assert(b.revealed==4);
     battle_step(&b,ok);
-    assert(b.phase==RESULT && (int)wcslen(b.meal_text)==b.revealed);
+    assert(b.phase==RESULT && (int)strlen(b.message)==b.revealed);
     render(&b,pixels);
     assert(pixels[310*WIDTH+84]==0xffffffffu);
     battle_step(&b,ok);
-    assert(b.phase==DODGE && b.inventory==14 && b.hp==92);
+    assert(b.phase==DODGE && b.wave==FILLER && b.inventory==14 && b.hp==92);
 }
 
 static void test_health(void) {
@@ -239,7 +290,8 @@ static void test_defeat(void) {
 static void test_endings(void) {
     Battle b;
     battle_init(&b);
-    b.phase=RESULT;
+    b.phase=DODGE;
+    b.x=320; b.y=FLOOR_Y-8;
     b.hp=1;
     for (int i=0;i<SWING_TICKS+WAVE_TICKS;++i) {
         advance(&b,1);
@@ -250,10 +302,20 @@ static void test_endings(void) {
     assert(b.phase==MENU && b.hp==MAX_HP);
     b.turn=WAVE_COUNT;
     b.choice=MERCY;
+    battle_step(&b,next);
+    assert(b.choice==FIGHT);
+    battle_step(&b,ok);
+    battle_step(&b,ok);
+    advance(&b,AIM_TICKS+SWING_TICKS);
+    assert(b.phase==MENU && final_choice(&b));
+    battle_step(&b,next);
+    assert(b.choice==MERCY);
     battle_step(&b,ok);
     battle_step(&b,ok);
     assert(b.phase==WON && b.enemy.hp==999);
-    assert(b.cues == (1u << S_SPARE));
+    assert(b.cues==(1u<<S_SPARE));
+    advance(&b,1);
+    assert(!b.cues);
     assert(!(b.cues & (1u<<S_VAPORIZE)));
     check_bar(&b,-1);
     render(&b,pixels);
@@ -381,11 +443,11 @@ static void test_jump(void) {
 static void test_beam(void) {
     Battle b;
     battle_init(&b);
-    b.phase=RESULT;
+    b.phase=TALK;
     b.turn=4;
-    b.choice=ACT;
-    b.tick=131;
-    battle_step(&b,(Input){0});
+    b.page=2;
+    b.revealed=(int)strlen(speech_at(4,2)->text);
+    battle_step(&b,ok);
     assert(b.wave==4 && b.cues==(1u<<S_BLASTER) && !b.blue);
     assert(clips[S_BLASTER].length==SHOT_TICKS*(SAMPLE_RATE/HZ));
     for (int i=0;i<3;++i) {
@@ -500,6 +562,7 @@ int main(void) {
 #ifdef USE_ASM
     test_fill();
 #endif
+    test_dialogues();
     test_menu();
     test_items();
     test_meal_text();

@@ -2,15 +2,19 @@
 #include "audio.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 static void enter(Battle *b, Phase phase) {
     b->phase = phase;
     b->tick = 0;
+    b->revealed = 0;
 }
 
 bool battle_start(Battle *b, BattleRules rules) {
     if (rules.enemy_hp<=0 || rules.attack_power<=0 ||
-        rules.dodge_turns<0 || rules.hit_window<0) return false;
+        rules.dodge_turns<0 || rules.hit_window<0 ||
+        (rules.story && rules.dodge_turns!=SPEECH_COUNT)) return false;
     *b=(Battle){
         .rules=rules, .enemy=health_full(rules.enemy_hp),
         .hp=MAX_HP, .inventory=15, .blue=true
@@ -21,9 +25,13 @@ bool battle_start(Battle *b, BattleRules rules) {
 void battle_init(Battle *b) {
     const BattleRules sans={
         .enemy_hp=999, .attack_power=999,
-        .dodge_turns=WAVE_COUNT, .hit_window=29
+        .dodge_turns=WAVE_COUNT, .hit_window=29, .story=true
     };
     battle_start(b,sans);
+}
+
+bool final_choice(const Battle *b) {
+    return b->rules.story && b->turn>=SPEECH_COUNT;
 }
 
 static float clamp(float x, float lo, float hi) {
@@ -46,6 +54,11 @@ static void pair(Battle *b, int center, int gap, int speed) {
 static void schedule(Battle *b) {
     int t = b->tick;
     switch (b->wave) {
+    case FILLER: {
+        const int gaps[]={310,350,291,323};
+        if (t<=300 && t%100==0) pair(b,gaps[t/100],64,-220);
+        break;
+    }
     case 4:
         if (t>=WAVE_TICKS) break;
         if (t%SHOT_TICKS==0) {
@@ -91,7 +104,7 @@ static void schedule(Battle *b) {
 
 static void begin_wave(Battle *b) {
     enter(b, DODGE);
-    b->wave = b->turn % WAVE_COUNT;
+    b->wave = b->choice==FIGHT ? b->turn%WAVE_COUNT : FILLER;
     b->blue = (b->wave==0 || b->wave==2);
     b->x = 320;
     b->y = 319;
@@ -236,26 +249,55 @@ static void select_item(Battle *b, bool vertical) {
     }
 }
 
-static void start_meal(Battle *b) {
-    static const wchar_t *names[]={L"снежок",L"снежок",L"пирог",L"стейк"};
-    swprintf(b->meal_text,64,L"* Вы съели %ls.\n* Восстановлено %d HP.",
-             names[b->item],b->healed);
-    b->revealed=1;
+static void reveal(Battle *b, const char *text, int speed, Cue voice) {
+    char c=text[b->revealed];
+    if (!c || (b->tick-1)%speed) return;
+    if (c!=' ' && c!='\n' && b->revealed%2==0) b->cues |= 1u<<voice;
+    ++b->revealed;
 }
 
-static void update_meal(Battle *b, bool ok) {
-    if (b->tick>=MEAL_TICKS) {
+static void start_result(Battle *b) {
+    enter(b,RESULT);
+    if (b->choice==ITEM)
+        snprintf(b->message,sizeof b->message,"* You ate the %s.\n* You recovered %d HP.",
+                 food_names[b->item],b->healed);
+    else if (b->choice==ACT)
+        snprintf(b->message,sizeof b->message,"%s",check_text);
+    if (b->choice!=FIGHT) b->revealed=1;
+}
+
+static void update_message(Battle *b, Input in) {
+    bool done=!b->message[b->revealed];
+    if ((b->choice==ITEM && b->tick>=MEAL_TICKS) || (in.ok && done)) {
         begin_wave(b);
-        return;
-    }
-    wchar_t next=b->meal_text[b->revealed];
-    if (ok) {
-        if (next) b->revealed=(int)wcslen(b->meal_text);
-        else begin_wave(b);
-    } else if (next && b->tick%MEAL_SPEED==0) {
-        ++b->revealed;
-        if (next!=L' ' && next!=L'\n' && b->revealed%2==0) b->cues |= 1u<<S_TEXT;
-    }
+    } else if (in.ok || in.back) {
+        b->revealed=(int)strlen(b->message);
+    } else reveal(b,b->message,MEAL_SPEED,S_TEXT);
+}
+
+static void talk(Battle *b, Input in) {
+    const Speech *line=speech_at(b->turn,b->page);
+    if (!line) { begin_wave(b); return; }
+    if ((in.ok || in.back) && line->text[b->revealed]) {
+        b->revealed=(int)strlen(line->text);
+    } else if (in.ok) {
+        if (speech_at(b->turn,b->page+1)) {
+            ++b->page;
+            enter(b,TALK);
+        } else begin_wave(b);
+    } else reveal(b,line->text,SPEECH_SPEED,S_SANS);
+}
+
+static void finish_swing(Battle *b) {
+    if (!b->enemy.hp) {
+        b->cues |= 1u<<S_VAPORIZE;
+        enter(b,FADING);
+    } else if (final_choice(b)) {
+        enter(b,MENU);
+    } else if (b->rules.story) {
+        b->page=0;
+        enter(b,TALK);
+    } else begin_wave(b);
 }
 
 static void confirm(Battle *b) {
@@ -273,20 +315,20 @@ static void confirm(Battle *b) {
         b->hp += b->healed;
         b->karma = b->drain = b->kr_heat = 0;
         b->inventory &= ~(1u << b->item);
-        start_meal(b);
         b->cues |= 1u<<S_HEAL;
         break;
     }
     case MERCY:
-        if (b->turn >= b->rules.dodge_turns) {
-            b->cues = 1u << S_SPARE;
-            enter(b, WON);
-            return;
-        }
-        break;
-    case ACT: break;
+        if (b->turn>=b->rules.dodge_turns) {
+            b->cues=1u<<S_SPARE;
+            enter(b,WON);
+        } else begin_wave(b);
+        return;
+    case ACT:
+        enter(b,ACT_LIST);
+        return;
     }
-    enter(b, RESULT);
+    start_result(b);
 }
 
 void battle_step(Battle *b, Input in) {
@@ -298,9 +340,12 @@ void battle_step(Battle *b, Input in) {
     b->touching = false;
     switch (b->phase) {
     case MENU:
-        if (move) b->cues |= 1u<<S_MOVE;
-        else if (b->tick<=42 && b->tick%6==1) b->cues |= 1u<<S_TEXT;
-        b->choice = (Command)(((int)b->choice + move + 4)%4);
+        if (move) {
+            b->cues |= 1u<<S_MOVE;
+            if (final_choice(b)) b->choice=b->choice==MERCY ? FIGHT : MERCY;
+            else b->choice=(Command)(((int)b->choice+move+4)%4);
+        }
+        reveal(b,menu_text(b->turn,final_choice(b)),MEAL_SPEED,S_TEXT);
         if (in.ok) {
             b->cues |= 1u<<S_OK;
             b->item = b->inventory ? item_at(b,0) : 0;
@@ -311,6 +356,13 @@ void battle_step(Battle *b, Input in) {
         if (in.back) { b->cues |= 1u<<S_MOVE; enter(b, MENU); }
         else if (in.ok) { b->cues |= 1u<<S_OK; confirm(b); }
         else if (b->choice==ITEM && b->inventory && move) select_item(b,!in.move);
+        break;
+    case ACT_LIST:
+        if (in.back) { b->cues |= 1u<<S_MOVE; enter(b,SELECT_ACTION); }
+        else if (in.ok) { b->cues |= 1u<<S_OK; start_result(b); }
+        break;
+    case TALK:
+        talk(b,in);
         break;
     case AIM:
         b->aim_x = 43 + b->tick * 554 / AIM_TICKS;
@@ -328,19 +380,8 @@ void battle_step(Battle *b, Input in) {
                 b->last_hit=health_damage(&b->enemy,b->rules.attack_power);
                 b->cues |= 1u<<S_HIT;
             }
-            if (b->tick>=SWING_TICKS) {
-                if (!b->enemy.hp) {
-                    b->cues |= 1u<<S_VAPORIZE;
-                    enter(b,FADING);
-                } else begin_wave(b);
-            }
-        } else if (b->choice==ITEM) {
-            update_meal(b,in.ok);
-        } else {
-            if ((b->choice==ACT || b->choice==MERCY) && b->tick<=49 && b->tick%8==1)
-                b->cues |= 1u<<S_SANS;
-            if (b->tick>=132 || (b->tick>=60 && in.ok)) begin_wave(b);
-        }
+            if (b->tick>=SWING_TICKS) finish_swing(b);
+        } else update_message(b,in);
         break;
     case DODGE:
         schedule(b);
@@ -350,8 +391,9 @@ void battle_step(Battle *b, Input in) {
         if (b->touching && !was_touching) b->cues |= 1u<<S_HURT;
         if (b->cooldown) --b->cooldown;
         else if (b->touching) contact(b);
-        if (b->phase == DODGE && b->tick >= WAVE_TICKS) {
-            ++b->turn;
+        if (b->phase==DODGE && b->tick>=(b->wave==FILLER ? FILLER_TICKS : WAVE_TICKS)) {
+            if (b->wave!=FILLER) ++b->turn;
+            if (final_choice(b)) b->choice=MERCY;
             b->pool.count = 0;
             enter(b, MENU);
         }
