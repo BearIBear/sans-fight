@@ -253,6 +253,7 @@ static void test_endings(void) {
     battle_step(&b,ok);
     battle_step(&b,ok);
     assert(b.phase==WON && b.enemy.hp==999);
+    assert(b.cues == (1u << S_SPARE));
     assert(!(b.cues & (1u<<S_VAPORIZE)));
     check_bar(&b,-1);
     render(&b,pixels);

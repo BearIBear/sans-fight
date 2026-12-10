@@ -278,7 +278,11 @@ static void confirm(Battle *b) {
         break;
     }
     case MERCY:
-        if (b->turn >= b->rules.dodge_turns) { enter(b, WON); return; }
+        if (b->turn >= b->rules.dodge_turns) {
+            b->cues = 1u << S_SPARE;
+            enter(b, WON);
+            return;
+        }
         break;
     case ACT: break;
     }
