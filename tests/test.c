@@ -1,6 +1,6 @@
 #include "battle.h"
-#include "arena.h"
 #include "render.h"
+#include "arena.h"
 #include "audio.h"
 #include <assert.h>
 #include <stdio.h>
@@ -205,7 +205,7 @@ static void test_health(void) {
     assert(health_display(d, 100, 200) == INT_MAX / 2 + 1);
 }
 
-// Отрицательная ширина означает, что полосы на экране нет.
+// Отрицательная ширина означает, что полосы на экране нет
 static void check_bar(const Battle *b, int green) {
     render(b, pixels);
     for (int y = 60; y < 72; ++y) {
@@ -232,6 +232,12 @@ static void test_custom_battle(void) {
     Battle b;
     BattleRules rules = {.enemy_hp = 40, .attack_power = 15, .dodge_turns = 0, .hit_window = 3};
     assert(!battle_start(&b, (BattleRules){0}));
+    BattleRules invalid = rules;
+    invalid.story = true;
+    assert(!battle_start(&b, invalid));
+    invalid = rules;
+    invalid.hit_window = -1;
+    assert(!battle_start(&b, invalid));
     assert(battle_start(&b, rules));
     for (int i = 0; i < 3; ++i) {
         int initial = 40 - 15 * i;
@@ -343,7 +349,7 @@ static void test_hurt_audio(void) {
     HurtPlayer p = {0};
     Clip clip = clips[S_HURT];
 
-    // Короткое касание должно проиграть исходный звук целиком.
+    // Короткое касание должно проиграть исходный звук целиком
     for (unsigned i = 0; i < clip.length + BLOCK; i += BLOCK) {
         hurt_render(&p, i == 0, i == 0, block, BLOCK);
         for (unsigned j = 0; j < BLOCK; ++j) {
@@ -353,7 +359,7 @@ static void test_hurt_audio(void) {
     }
     assert(!p.current.active);
 
-    // Запрос на старт сохраняется, даже если на момент вывода уже нет контакта.
+    // Запрос на старт сохраняется, даже если на момент вывода уже нет контакта
     hurt_render(&p, true, false, block, BLOCK);
     assert(p.current.active && p.current.pos == BLOCK);
     hurt_render(&p, true, true, block, BLOCK);
@@ -377,7 +383,7 @@ static void test_hurt_audio(void) {
         assert(!block[j]);
     }
 
-    // Отпускаем в середине склейки и проверяем повторный вход.
+    // Отпускаем в середине склейки и проверяем повторный вход
     p = (HurtPlayer){0};
     for (int i = 0; i < 16; ++i) {
         hurt_render(&p, i == 0, true, block, BLOCK);
@@ -389,11 +395,49 @@ static void test_hurt_audio(void) {
     assert(!p.fade && p.current.pos == BLOCK);
 }
 
+static void test_pool(void) {
+    Battle b;
+    battle_init(&b);
+    b.phase = DODGE;
+    arena_start(&b, WAVE_GAPS);
+
+    // Обе вышедшие кости должны исчезнуть за один шаг
+    b.pool.count = 3;
+    b.pool.data[0] = (Object){LEFT - 20, TOP, 10, 40, -120, 0, false};
+    b.pool.data[1] = (Object){200, TOP, 10, 40, 120, 0, false};
+    b.pool.data[2] = (Object){RIGHT + 20, TOP, 10, 40, 120, 0, false};
+    battle_step(&b, (Input){0});
+    assert(b.pool.count == 1 && b.pool.data[0].x == 201);
+
+    // На шаге 100 появится пара, а свободных мест нет
+    for (int i = 0; i < CAPACITY; ++i) {
+        b.pool.data[i] = (Object){200, TOP, 10, 40, 0, 0, false};
+    }
+    b.pool.count = CAPACITY;
+    b.tick = 99;
+    battle_step(&b, (Input){0});
+    assert(b.pool.count == CAPACITY);
+    assert(b.pool.data[CAPACITY - 1].x == 200);
+}
+
+static void test_last_tick(void) {
+    Battle b;
+    battle_init(&b);
+    b.phase = DODGE;
+    arena_start(&b, WAVE_GAPS);
+    b.tick = WAVE_TICKS - 1;
+    b.hp = 1;
+    b.pool.count = 1;
+    b.pool.data[0] = (Object){b.x - 5, b.y - 10, 10, 20, 0, 0, false};
+    battle_step(&b, (Input){0});
+    assert(b.phase == DEAD && b.turn == 0 && b.hp == 0);
+}
+
 static void test_collision(void) {
     Battle b;
     battle_init(&b);
     b.phase = DODGE;
-    b.wave = 1;
+    b.wave = WAVE_GAPS;
     b.tick = 601; // последняя пара костей уже прошла, новых не будет
     b.blue = false;
     b.x = 300;
@@ -436,7 +480,7 @@ static float jump_height(int hold, bool press_again) {
     Battle b;
     battle_init(&b);
     b.phase = DODGE;
-    b.wave = 0;
+    b.wave = WAVE_JUMPS;
     b.x = 320;
     b.y = FLOOR_Y - 8;
     b.grounded = true;
@@ -473,7 +517,7 @@ static void test_beam(void) {
     b.page = 2;
     b.revealed = (int)strlen(speech_at(4, 2)->text);
     battle_step(&b, ok);
-    assert(b.wave == 4 && b.cues == (1u << S_BLASTER) && !b.blue);
+    assert(b.wave == WAVE_BLASTERS && b.cues == (1u << S_BLASTER) && !b.blue);
     assert(clips[S_BLASTER].length == SHOT_TICKS * (SAMPLE_RATE / HZ));
     for (int i = 0; i < 3; ++i) {
         int start = i * SHOT_TICKS + CHARGE_TICKS;
@@ -626,6 +670,8 @@ int main(void) {
     test_defeat();
     test_endings();
     test_hurt_audio();
+    test_pool();
+    test_last_tick();
     test_collision();
     test_jump();
     test_idle();

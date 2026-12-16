@@ -1,5 +1,4 @@
 #include "battle.h"
-#include "arena.h"
 #include "render.h"
 #include "audio.h"
 #include <stdio.h>
@@ -11,7 +10,7 @@ static int direction(float d) {
     return d > 1 ? 1 : d < -1 ? -1 : 0;
 }
 
-// Повтор подаёт только кнопки. Координаты и HP меняет сама игра.
+// Повтор управляет игрой через обычные нажатия кнопок
 static Input play(const Battle *b, bool demo, bool spare, bool checked) {
     int t = b->tick;
     Input in = {0};
@@ -60,7 +59,7 @@ static Input play(const Battle *b, bool demo, bool spare, bool checked) {
                     in.dy = direction(ys[idx > 3 ? 3 : idx] - b->y);
                     break;
                 }
-                case 0:
+                case WAVE_JUMPS:
                     if (demo && t >= 113 && t < 180) {
                         in.dx = -1;
                     }
@@ -70,23 +69,23 @@ static Input play(const Battle *b, bool demo, bool spare, bool checked) {
                     in.jump = t % 120 == 80 && t < 720 && (!demo || t > 240);
                     in.dy = t % 120 >= 80 || t % 120 < 33 ? -1 : 0;
                     break;
-                case 1: {
+                case WAVE_GAPS: {
                     const int ys[] = {320, 285, 347, 310, 350, 286, 324};
                     int idx = t > 130 ? 1 + (t - 131) / 100 : 0;
                     in.dy = direction(ys[idx > 6 ? 6 : idx] - b->y);
                     break;
                 }
-                case 2:
+                case WAVE_PLATFORMS:
                     in.dy = -1;
                     in.jump = t % 155 == 80 && t < 780;
                     in.dx = b->grounded ? 0 : direction(299 - b->x);
                     break;
-                case 4:
+                case WAVE_BLASTERS:
                     if (t % SHOT_TICKS > 47) {
                         in.dy = direction((t / SHOT_TICKS == 1 ? 277 : 361) - b->y);
                     }
                     break;
-                case 3:
+                case WAVE_CROSSING:
                     in.dy = direction((t < 245 ? 284 : t < 470 ? 350 : 307) - b->y);
                     in.dx = direction((t < 116 ? 320 : t < 240 ? 380 : t < 500 ? 262 : 330) - b->x);
                     break;
