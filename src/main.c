@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "battle.h"
+#include "render.h"
 #include "playback.h"
 
 static uint32_t pixels[WIDTH * HEIGHT];

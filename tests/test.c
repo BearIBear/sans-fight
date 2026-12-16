@@ -1,4 +1,6 @@
 #include "battle.h"
+#include "arena.h"
+#include "render.h"
 #include "audio.h"
 #include <assert.h>
 #include <stdio.h>

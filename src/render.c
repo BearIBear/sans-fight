@@ -1,4 +1,6 @@
 #include "battle.h"
+#include "arena.h"
+#include "render.h"
 #include "../assets/sprites.h"
 #include "../assets/hud.h"
 #include "../assets/fonts.h"
@@ -483,7 +485,7 @@ static void items(const Battle *b) {
             soul(x - 28, y + 17, b->blue);
         }
         line("*", x, y, WHITE);
-        line(food_names[id], x + 32, y, WHITE);
+        line(foods[id].name, x + 32, y, WHITE);
     }
 }
 
@@ -494,7 +496,7 @@ static void option(const Battle *b, const char *name) {
     line(name, 131, 270, color);
 }
 
-void render(const Battle *b, uint32_t *pixels) {
+void render(const Battle *b, uint32_t pixels[WIDTH * HEIGHT]) {
     frame = pixels;
     fill32(frame, BLACK, WIDTH * HEIGHT);
     sans(b, enemy_opacity(b));

@@ -15,9 +15,9 @@ enum {
     FLOOR_Y = 385,
     MAX_HP = 92,
     CAPACITY = 96,
-    WAVE_COUNT = SPEECH_COUNT,
-    FILLER = WAVE_COUNT,
+    ITEM_COUNT = 4,
     FILLER_TICKS = 540,
+    AIM_MARGIN = 43,
     AIM_TICKS = 168,
     WAVE_TICKS = 840,
     SWING_TICKS = 156,
@@ -34,6 +34,16 @@ enum {
     KR_FADE = HZ / 2,
     KR_FAST = 10,
     KR_SLOW = 2
+};
+
+enum {
+    WAVE_JUMPS,
+    WAVE_GAPS,
+    WAVE_PLATFORMS,
+    WAVE_CROSSING,
+    WAVE_BLASTERS,
+    WAVE_COUNT,
+    FILLER = WAVE_COUNT
 };
 
 typedef enum { MENU, SELECT_ACTION, ACT_LIST, AIM, RESULT, TALK, DODGE, FADING, DEAD, WON } Phase;
@@ -63,31 +73,46 @@ typedef struct {
 } BattleRules;
 
 typedef struct {
+    const char *name;
+    int heal;
+} Food;
+
+extern const Food foods[ITEM_COUNT];
+
+typedef struct {
     BattleRules rules;
+    Phase phase;
+    Command choice;
+    int tick; // шаг внутри текущего состояния
+    int turn; // сколько сюжетных волн пройдено
+    int wave; // во время дополнительной атаки равен FILLER
+    unsigned clock;
+    unsigned cues;
+
     Health enemy;
     Damage last_hit;
+    int aim_x;
+    bool hit, miss;
+
     char message[96];
     int revealed, page;
-    Phase phase;
-    int tick, turn, wave, item, hp, healed, karma, cooldown, drain;
-    unsigned clock, inventory, cues;
-    int beam_y, kr_heat;
-    Command choice;
+    unsigned inventory;
+    int item, healed;
+
+    int hp, karma;
+    int cooldown, drain, kr_heat;
+    bool touching;
+
     float x, y, vy;
-    int grace, jump_buffer, jump_boost, aim_x;
-    bool touching, jump_cut, grounded, blue, hit, miss;
+    int grace, jump_buffer, jump_boost;
+    bool jump_cut, grounded, blue;
+    int beam_y;
     Pool pool;
 } Battle;
 
-typedef struct {
-    int radius, opacity;
-} Beam;
-
-Beam beam_at(int tick);
 bool final_choice(const Battle *b);
 int item_at(const Battle *b, int slot);
 bool battle_start(Battle *b, BattleRules rules);
 void battle_init(Battle *b);
 void battle_step(Battle *b, Input in);
-void render(const Battle *b, uint32_t *pixels);
 #endif
