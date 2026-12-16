@@ -2,14 +2,16 @@
 #include "../assets/pcm.h"
 
 #define SAMPLE(i, volume) {pcm##i, sizeof(pcm##i) / sizeof(int16_t), volume}
+
 const Clip clips[S_COUNT] = {
     [S_MOVE] = SAMPLE(0, 0.82f),   [S_OK] = SAMPLE(1, 1.00f),      [S_SWING] = SAMPLE(2, 0.85f),
     [S_HIT] = SAMPLE(3, 0.84f),    [S_HEAL] = SAMPLE(4, 0.82f),    [S_HURT] = SAMPLE(5, 0.53f),
     [S_SANS] = SAMPLE(6, 0.58f),   [S_BLASTER] = SAMPLE(7, 0.65f), [S_CRACK] = SAMPLE(10, 0.90f),
     [S_BREAK] = SAMPLE(11, 0.83f), [S_TEXT] = SAMPLE(12, 1.00f),   [S_VAPORIZE] = SAMPLE(13, 1.00f),
-    [S_SPARE] = SAMPLE(14, 1.00f)};
+    [S_SPARE] = SAMPLE(14, 1.00f),
+};
 
-// Границы подобраны по форме волны snd_hurt1 при 24 кГц.
+// Границы подобраны по форме волны snd_hurt1 при 24 кГц
 enum { LOOP_IN = 1104, LOOP_OUT = 3112, BLEND = 192, RESTART_FADE = 96 };
 
 _Static_assert(LOOP_OUT + BLEND < sizeof(pcm5) / sizeof(pcm5[0]), "Invalid hurt loop");
@@ -19,7 +21,7 @@ static float hurt_sample(HurtVoice *v, bool held) {
         return 0;
     }
     float sample = pcm5[v->pos];
-    // После первого прохода приглушаем повтор. Концовка возвращается к исходной громкости.
+    // Приглушаем только повтор, концовка звучит с исходной громкостью
     const float gain = 0.82f;
     if (v->looped && v->pos < LOOP_OUT + BLEND) {
         float tail = v->pos > LOOP_OUT && !v->blending ? (v->pos - LOOP_OUT) / (float)BLEND : 0;

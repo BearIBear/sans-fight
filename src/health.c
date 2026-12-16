@@ -16,7 +16,7 @@ Damage health_damage(Health *target, int amount) {
     return (Damage){before, target->hp, before - target->hp};
 }
 
-// Логика уже учла удар. Только полоса догоняет новое значение.
+// Урон уже списан, здесь меняется только длина полосы
 int health_display(Damage hit, int elapsed, int duration) {
     if (duration <= 0 || elapsed >= duration) {
         return hit.after;
