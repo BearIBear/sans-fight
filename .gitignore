@@ -3,3 +3,5 @@ build/
 *.o
 *.exe
 *.mp4
+
+!docs/demo.mp4
