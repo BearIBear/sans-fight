@@ -2,7 +2,7 @@ CC ?= cc
 WINCC ?= x86_64-w64-mingw32-gcc
 NASM ?= nasm
 FLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc
-WINDOW = src/main.c src/music.S
+WINDOW = src/main.c src/playback.c src/music.S
 CORE = src/dialogue.c src/health.c src/battle.c src/render.c src/audio.c
 DEPS = src/dialogue.h assets/dialogue.h src/health.h src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
@@ -19,12 +19,12 @@ build/fill.obj: src/fill.asm | build
 build/fill.o: src/fill.asm | build
 	$(NASM) -f elf64 $< -o $@
 
-build/SansBattle.exe: $(WINDOW) assets/megalovania.ogg $(CORE) $(DEPS) build/fill.obj vendor/raylib/libraylib.a | build
+build/SansBattle.exe: $(WINDOW) src/playback.h assets/megalovania.ogg $(CORE) $(DEPS) build/fill.obj vendor/raylib/libraylib.a | build
 	$(WINCC) $(FLAGS) -DUSE_ASM -Ivendor/raylib $(WINDOW) $(CORE) build/fill.obj $(WINLIBS) -o $@
 
 linux: build/SansBattle
 
-build/SansBattle: $(WINDOW) assets/megalovania.ogg $(CORE) $(DEPS) | build
+build/SansBattle: $(WINDOW) src/playback.h assets/megalovania.ogg $(CORE) $(DEPS) | build
 	$(CC) $(FLAGS) $(WINDOW) $(CORE) $$(pkg-config --cflags --libs raylib) -lm -o $@
 
 build/replay: tests/replay.c $(CORE) $(DEPS) | build
