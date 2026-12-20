@@ -24,11 +24,7 @@
 #ifdef USE_ASM
 extern void fill32(uint32_t *dst, uint32_t color, size_t count);
 #else
-static void fill32(uint32_t *dst, uint32_t color, size_t count) {
-    for (size_t i = 0; i < count; ++i) {
-        dst[i] = color;
-    }
-}
+#include "fill.h"
 #endif
 
 static void rect(uint32_t *frame, int x, int y, int w, int h, uint32_t c) {

@@ -5,7 +5,7 @@ WARNINGS = -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes
 FLAGS = -std=c11 -O2 $(WARNINGS) -Isrc
 WINDOW = src/main.c src/playback.c src/music.S
 CORE = src/arena.c src/dialogue.c src/health.c src/battle.c src/render.c src/audio.c
-DEPS = src/arena.h src/render.h src/dialogue.h assets/dialogue_sprites.h \
+DEPS = src/fill.h src/arena.h src/render.h src/dialogue.h assets/dialogue_sprites.h \
        src/health.h src/battle.h src/audio.h assets/fonts.h assets/pcm.h assets/sprites.h assets/hud.h
 WINLIBS = -Lvendor/raylib -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows -s
 
@@ -68,3 +68,16 @@ video: build/replay
 
 clean:
 	rm -rf build
+
+BENCH = build/fill_o0.o build/fill_o2.o build/fill_o3.o
+.PHONY: bench bench-c
+build/fill_o%.o: tests/fill_c.c src/fill.h | build
+	$(CC) -std=c11 $(WARNINGS) -Isrc -O$* -DFILL_NAME=fill_o$* -c $< -o $@
+
+bench-c: $(BENCH)
+	$(CC) $(FLAGS) tests/bench.c $(BENCH) -o build/bench_c
+	./build/bench_c
+
+bench: $(BENCH) build/fill.o
+	$(CC) $(FLAGS) -DUSE_ASM tests/bench.c $(BENCH) build/fill.o -o build/bench
+	./build/bench
