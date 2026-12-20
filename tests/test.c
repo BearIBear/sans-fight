@@ -568,6 +568,25 @@ static int head_center(const Battle *b) {
     return -1;
 }
 
+static void test_platform_edges(void) {
+    Battle b;
+    battle_init(&b);
+    b.phase = DODGE;
+    arena_start(&b, WAVE_PLATFORMS);
+    b.pool.count = 2;
+    b.pool.data[0] = (Object){LEFT - 40, 344, 88, 8, -108, 0, true};
+    b.pool.data[1] = (Object){RIGHT - 40, 344, 88, 8, -108, 0, true};
+    render(&b, pixels);
+    for (int y = 344; y < 352; ++y) {
+        assert(pixels[y * WIDTH + LEFT - 6] == 0xff000000u);
+        assert(pixels[y * WIDTH + RIGHT + 5] == 0xff000000u);
+    }
+    assert(pixels[347 * WIDTH + LEFT] == 0xffffffffu);
+    assert(pixels[347 * WIDTH + RIGHT - 1] == 0xffffffffu);
+    assert(pixels[345 * WIDTH + LEFT] == 0xff000000u);
+    assert(pixels[345 * WIDTH + RIGHT - 1] == 0xff000000u);
+}
+
 static void test_idle(void) {
     Battle b;
     battle_init(&b);
@@ -674,6 +693,7 @@ int main(void) {
     test_last_tick();
     test_collision();
     test_jump();
+    test_platform_edges();
     test_idle();
     test_beam();
     test_swing();

@@ -410,8 +410,20 @@ static void draw_arena(uint32_t *frame, const Battle *b) {
             if (x >= RIGHT || x + o.w <= LEFT) {
                 continue;
             }
-            outline(frame, x, y, (int)o.w, (int)o.h, 1, RGB(84, 127, 93));
-            rect(frame, x, y + 3, (int)o.w, 1, WHITE);
+            int end = x + (int)o.w;
+            int left = x < LEFT ? LEFT : x;
+            int right = end > RIGHT ? RIGHT : end;
+            int h = (int)o.h;
+            uint32_t edge = RGB(84, 127, 93);
+            rect(frame, left, y, right - left, 1, edge);
+            rect(frame, left, y + h - 1, right - left, 1, edge);
+            if (x >= LEFT) {
+                rect(frame, x, y + 1, 1, h - 2, edge);
+            }
+            if (end <= RIGHT) {
+                rect(frame, end - 1, y + 1, 1, h - 2, edge);
+            }
+            rect(frame, left, y + 3, right - left, 1, WHITE);
             continue;
         }
         bool vertical = o.w == 10;
